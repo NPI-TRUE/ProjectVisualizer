@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Config",
+  "description": "Project-level settings (`.viz/config.yaml`).",
+  "type": "object",
+  "properties": {
+    "agents": {
+      "description": "Agents configured for this project (e.g. `claude-code`, `codex`, `antigravity`).",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "approval": {
+      "description": "When proposed changes must be approved by the user before being implemented.",
+      "$ref": "#/$defs/ApprovalMode",
+      "default": "always"
+    },
+    "check": {
+      "$ref": "#/$defs/CheckConfig",
+      "default": {}
+    },
+    "project": {
+      "description": "Human readable project name, shown in the UI.",
+      "type": "string"
+    },
+    "runs": {
+      "description": "Where experiment results come from.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RunSource"
+      }
+    },
+    "ui": {
+      "$ref": "#/$defs/UiConfig",
+      "default": {
+        "autostart": false
+      }
+    }
+  },
+  "required": [
+    "project"
+  ],
+  "$defs": {
+    "ApprovalMode": {
+      "oneOf": [
+        {
+          "description": "Every changeset must be approved in the UI before implementation.",
+          "type": "string",
+          "const": "always"
+        },
+        {
+          "description": "The agent may proceed immediately; the proposal stays reviewable.",
+          "type": "string",
+          "const": "optional"
+        },
+        {
+          "description": "Schema and code are updated directly (tracking only).",
+          "type": "string",
+          "const": "never"
+        }
+      ]
+    },
+    "CheckConfig": {
+      "type": "object",
+      "properties": {
+        "ignore": {
+          "description": "Glob patterns of files that don't need to belong to any component.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "KindStyle": {
+      "type": "object",
+      "properties": {
+        "color": {
+          "description": "Background color (any CSS color, e.g. `#ffec99`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "shape": {
+          "description": "Shape used to draw components of this kind.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Shape"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "RunSource": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "description": "Adapter: `wandb-local`, `wandb-api`, `pviz-jsonl`, `csv`, ...",
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "format"
+      ]
+    },
+    "Shape": {
+      "type": "string",
+      "enum": [
+        "rectangle",
+        "ellipse",
+        "diamond"
+      ]
+    },
+    "UiConfig": {
+      "type": "object",
+      "properties": {
+        "autostart": {
+          "description": "Start the UI automatically when an agent launches `pviz mcp`.",
+          "type": "boolean",
+          "default": false
+        },
+        "editor": {
+          "description": "Command used to open files, e.g. `code -g {path}:{line}`.\n`{path}` is absolute, `{line}` defaults to 1. If unset pviz uses\n`$PVIZ_EDITOR`, then `code`, then the system opener.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kinds": {
+          "description": "Visual style per component `kind`.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/KindStyle"
+          }
+        }
+      }
+    }
+  }
+}

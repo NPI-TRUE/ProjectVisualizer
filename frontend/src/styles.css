@@ -1,0 +1,420 @@
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.pviz-root {
+  --pviz-bg: #ffffff;
+  --pviz-fg: #1b1b1f;
+  --pviz-muted: #6b6b76;
+  --pviz-border: #e4e4eb;
+  --pviz-hover: #f1f0ff;
+  --pviz-accent: #6965db;
+  --pviz-code-bg: #f8f9fa;
+  --pviz-shadow: 0 0 0 1px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.08);
+  --pviz-ui-font: Assistant, system-ui, -apple-system, "Segoe UI", sans-serif;
+  height: 100%;
+  position: relative;
+  font-family: var(--pviz-ui-font);
+}
+
+.pviz-root.theme-dark {
+  --pviz-bg: #232329;
+  --pviz-fg: #e3e3e8;
+  --pviz-muted: #a0a0aa;
+  --pviz-border: #3a3a44;
+  --pviz-hover: #2e2d39;
+  --pviz-accent: #a8a5ff;
+  --pviz-code-bg: #1b1b1f;
+  --pviz-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+.pviz-root code,
+.pviz-code {
+  font-family: "Cascadia", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 0.85em;
+}
+
+/* ---------- welcome screen ---------- */
+
+.pviz-logo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-family: "Excalifont", "Virgil", cursive;
+  font-size: 3.2rem;
+  color: var(--color-logo-text, #190064);
+  letter-spacing: 0.02em;
+}
+
+.pviz-logo svg {
+  color: var(--color-logo-text, #190064);
+}
+
+/* ---------- top right ---------- */
+
+.pviz-project-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 2.25rem;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: var(--island-bg-color, var(--pviz-bg));
+  box-shadow: var(--shadow-island, var(--pviz-shadow));
+  color: var(--pviz-fg);
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pviz-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.pviz-dot.on {
+  background: #40c057;
+}
+.pviz-dot.off {
+  background: #fa5252;
+}
+
+/* ---------- footer badges ---------- */
+
+.pviz-footer {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+  height: 100%;
+}
+
+.pviz-badge {
+  font-family: var(--pviz-ui-font);
+  font-size: 0.8rem;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: none;
+  cursor: pointer;
+  box-shadow: var(--shadow-island, var(--pviz-shadow));
+}
+.pviz-badge.warning {
+  background: #fff3bf;
+  color: #8a6100;
+}
+.pviz-badge.error {
+  background: #ffe3e3;
+  color: #c92a2a;
+}
+.pviz-badge.offline {
+  background: var(--pviz-bg);
+  color: var(--pviz-muted);
+  cursor: default;
+}
+
+.pviz-diagnostics {
+  position: absolute;
+  left: 50%;
+  bottom: 64px;
+  transform: translateX(-50%);
+  width: min(640px, 90vw);
+  max-height: 40vh;
+  overflow: auto;
+  background: var(--pviz-bg);
+  color: var(--pviz-fg);
+  border-radius: 10px;
+  box-shadow: var(--pviz-shadow);
+  padding: 12px 16px;
+  z-index: 10;
+}
+.pviz-diagnostics-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.pviz-diagnostics ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  font-size: 0.85rem;
+}
+.pviz-diagnostics li {
+  padding: 6px 0 6px 10px;
+  border-left: 3px solid #fab005;
+  margin-bottom: 4px;
+}
+.pviz-diagnostics li.error {
+  border-left-color: #fa5252;
+}
+.pviz-diag-source {
+  color: var(--pviz-muted);
+  font-size: 0.75rem;
+  margin-right: 4px;
+}
+
+/* ---------- component panel ---------- */
+
+.pviz-panel {
+  position: absolute;
+  top: 72px;
+  right: 16px;
+  bottom: 72px;
+  width: 360px;
+  overflow-y: auto;
+  background: var(--pviz-bg);
+  color: var(--pviz-fg);
+  border-radius: 10px;
+  box-shadow: var(--pviz-shadow);
+  padding: 16px 18px;
+  z-index: 5;
+  font-size: 0.9rem;
+}
+
+.pviz-panel header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.pviz-panel h2 {
+  font-family: "Excalifont", "Virgil", cursive;
+  font-weight: normal;
+  font-size: 1.6rem;
+  margin: 0 0 6px;
+}
+
+.pviz-panel h3 {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--pviz-muted);
+  margin: 18px 0 8px;
+}
+
+.pviz-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.pviz-tag {
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--pviz-hover);
+  color: var(--pviz-accent);
+}
+.pviz-tag.muted {
+  color: var(--pviz-muted);
+}
+
+.pviz-description {
+  line-height: 1.45;
+  margin: 12px 0 0;
+}
+
+.pviz-empty {
+  color: var(--pviz-muted);
+  font-style: italic;
+}
+
+.pviz-files,
+.pviz-files ul,
+.pviz-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pviz-files ul {
+  padding-left: 12px;
+  border-left: 1px dashed var(--pviz-border);
+  margin: 4px 0 8px 4px;
+}
+
+.pviz-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.pviz-file.broken {
+  color: #e03131;
+  font-family: "Cascadia", ui-monospace, monospace;
+  font-size: 0.8rem;
+  padding: 4px 6px;
+}
+
+.pviz-file-name,
+.pviz-links button {
+  all: unset;
+  cursor: pointer;
+  font-family: "Cascadia", ui-monospace, monospace;
+  font-size: 0.8rem;
+  padding: 4px 6px;
+  border-radius: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.pviz-file-name:hover,
+.pviz-links button:hover {
+  background: var(--pviz-hover);
+  color: var(--pviz-accent);
+}
+
+.pviz-glob {
+  font-family: "Cascadia", ui-monospace, monospace;
+  font-size: 0.8rem;
+  padding: 4px 6px;
+}
+.pviz-count {
+  font-family: var(--pviz-ui-font);
+  font-size: 0.7rem;
+  background: var(--pviz-hover);
+  border-radius: 999px;
+  padding: 1px 7px;
+  margin-left: 4px;
+}
+
+.pviz-symbol {
+  color: var(--pviz-accent);
+}
+
+.pviz-links li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pviz-links button {
+  flex: 0 1 auto;
+  font-family: var(--pviz-ui-font);
+  font-size: 0.9rem;
+}
+.pviz-edge-label {
+  color: var(--pviz-muted);
+  font-size: 0.8rem;
+}
+
+.pviz-origin {
+  margin-top: 18px;
+  color: var(--pviz-muted);
+  font-size: 0.8rem;
+}
+
+/* ---------- buttons ---------- */
+
+.pviz-icon-button {
+  all: unset;
+  cursor: pointer;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  text-align: center;
+  line-height: 28px;
+  font-size: 1.3rem;
+  color: var(--pviz-muted);
+  flex: none;
+}
+.pviz-icon-button:hover {
+  background: var(--pviz-hover);
+}
+
+.pviz-small-button {
+  all: unset;
+  cursor: pointer;
+  font-size: 0.75rem;
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--pviz-border);
+  color: var(--pviz-fg);
+  flex: none;
+}
+.pviz-small-button:hover {
+  border-color: var(--pviz-accent);
+  color: var(--pviz-accent);
+}
+
+/* ---------- file preview ---------- */
+
+.pviz-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+}
+
+.pviz-modal {
+  width: min(960px, 92vw);
+  height: min(780px, 86vh);
+  display: flex;
+  flex-direction: column;
+  background: var(--pviz-bg);
+  color: var(--pviz-fg);
+  border-radius: 12px;
+  box-shadow: var(--pviz-shadow);
+  overflow: hidden;
+}
+.pviz-modal header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--pviz-border);
+}
+.pviz-modal header > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pviz-code {
+  margin: 0;
+  flex: 1;
+  overflow: auto;
+  background: var(--pviz-code-bg);
+  padding: 10px 0;
+  line-height: 1.5;
+}
+.pviz-code-line {
+  display: flex;
+  white-space: pre;
+}
+.pviz-code-line:hover {
+  background: var(--pviz-hover);
+}
+.pviz-line-no {
+  display: inline-block;
+  min-width: 3.5em;
+  padding-right: 1em;
+  text-align: right;
+  color: var(--pviz-muted);
+  user-select: none;
+}
+
+/* ---------- toast ---------- */
+
+.pviz-toast {
+  position: absolute;
+  left: 50%;
+  top: 80px;
+  transform: translateX(-50%);
+  max-width: min(560px, 90vw);
+  background: var(--pviz-fg);
+  color: var(--pviz-bg);
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  box-shadow: var(--pviz-shadow);
+  z-index: 30;
+}

@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Architecture",
+  "description": "The implemented architecture of the project (`.viz/architecture.yaml`).",
+  "type": "object",
+  "properties": {
+    "components": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Component"
+      }
+    },
+    "edges": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Edge"
+      }
+    },
+    "groups": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Group"
+      }
+    }
+  },
+  "$defs": {
+    "Component": {
+      "description": "A box in the diagram.",
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "files": {
+          "description": "Files implementing this component: paths, globs, or `{path, symbol}`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FileRef"
+          }
+        },
+        "group": {
+          "description": "Id of the group this component visually belongs to.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Stable identifier (snake_case recommended). Referenced by edges and changesets.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "Free-form category: module, dataset, model, experiment, service, ...",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "description": "Text shown in the box. Defaults to the id.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "metrics": {
+          "description": "Metrics to show for the linked runs.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "origin": {
+          "description": "Changeset that introduced this component.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "runs": {
+          "description": "Glob matching the runs of this experiment (for `kind: experiment`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "Edge": {
+      "description": "An arrow between two components.",
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ]
+    },
+    "FileRef": {
+      "description": "Reference to source code: a path/glob, or a path plus a symbol (function, class...).",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "symbol": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
+      ]
+    },
+    "Group": {
+      "description": "A visual container around several components.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  }
+}

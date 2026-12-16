@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=./schemas/config.schema.json
+# pviz project settings. See `pviz schema` for the full format.
+project: ProjectVisualizer
+
+# always | optional | never — must proposed changes be approved in the UI first?
+approval: always
+
+agents: [claude-code, codex, antigravity]
+
+ui:
+  autostart: false
+  # editor: "code -g {path}:{line}"
+  # kinds:
+  #   experiment: { color: "#ffec99" }
+  #   dataset: { color: "#b2f2bb", shape: ellipse }
+
+check:
+  ignore:
+    - ".viz/**"
+    - "**/__pycache__/**"
+    - "*.lock"
+
+runs: []
+# runs:
+#   - format: wandb-local
+#     path: wandb/

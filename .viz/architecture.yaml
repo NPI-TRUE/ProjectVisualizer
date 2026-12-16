@@ -1,0 +1,81 @@
+# yaml-language-server: $schema=./schemas/architecture.schema.json
+# Architecture of pviz itself (dogfooding). Keep it in sync with the code.
+
+components:
+  - id: cli
+    label: CLI
+    kind: module
+    group: backend
+    description: Entry point. Subcommands serve (default), init and schema.
+    files:
+      - { path: src/main.rs, symbol: main }
+
+  - id: model
+    label: Data model
+    kind: module
+    group: backend
+    description: Types of the .viz/ files (config, architecture, layout), exported as JSON Schema.
+    files: [src/model.rs]
+
+  - id: project
+    label: Project loader
+    kind: module
+    group: backend
+    description: Finds the root, initializes .viz/, loads and validates files, resolves file links.
+    files: [src/project.rs]
+
+  - id: server
+    label: HTTP / WebSocket server
+    kind: service
+    group: backend
+    description: axum server. REST API, WebSocket push, file watcher on .viz/, embedded frontend.
+    files: [src/server.rs, build.rs]
+
+  - id: viz_files
+    label: ".viz/ files"
+    kind: data
+    description: Source of truth. Written by agents (architecture.yaml) and by the UI (layout, sketches).
+    files: [".viz/*.yaml", ".viz/*.json", ".viz/*.excalidraw"]
+
+  - id: ws_client
+    label: API client
+    kind: module
+    group: frontend
+    description: REST helpers and auto-reconnecting WebSocket.
+    files: [frontend/src/api.ts]
+
+  - id: diagram
+    label: Diagram builder
+    kind: module
+    group: frontend
+    description: Architecture → Excalidraw elements, auto layout with ELK, manual positions from layout.json.
+    files: [frontend/src/diagram.ts]
+
+  - id: canvas
+    label: Canvas (Excalidraw)
+    kind: module
+    group: frontend
+    description: Main app. Renders the diagram, persists moved boxes and sketches, welcome screen.
+    files: [frontend/src/App.tsx, frontend/src/Logo.tsx, frontend/src/styles.css]
+
+  - id: panels
+    label: Side panels
+    kind: module
+    group: frontend
+    description: Component details with linked files, file preview.
+    files: [frontend/src/ComponentPanel.tsx, frontend/src/FilePreview.tsx]
+
+edges:
+  - { from: cli, to: project, label: init }
+  - { from: cli, to: server, label: serve }
+  - { from: project, to: model }
+  - { from: viz_files, to: project, label: load }
+  - { from: server, to: project }
+  - { from: server, to: ws_client, label: snapshot }
+  - { from: ws_client, to: canvas }
+  - { from: canvas, to: diagram }
+  - { from: canvas, to: panels }
+
+groups:
+  - { id: backend, label: Backend (Rust) }
+  - { id: frontend, label: Frontend (React) }
