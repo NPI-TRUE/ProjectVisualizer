@@ -317,6 +317,11 @@ Il collegamento run ↔ componente usa `runs:` (glob sul nome/gruppo/tag W&B) o 
   senza dipendenze esterne. Le scritture passano dai file: la UI le vede tramite il watcher.
 - In modalità `always` l'agent non può né passare a `in_progress` né completare una proposta
   non approvata; solo l'utente (dalla UI) può approvare o rifiutare.
+- **Inizializzazione dall'agent**: `pviz setup` registra il server MCP a livello utente; in ogni
+  repo l'utente dice "inizializza pviz" e l'agent chiama `init_project` (idempotente, rifiuta
+  cartelle che non sono repo git) e poi `set_architecture` (solo se l'architettura è vuota).
+  Nelle repo non inizializzate gli strumenti rispondono che vanno ignorati. La radice del progetto
+  è, in ordine: `--root`, le *roots* MCP comunicate dal client, la cartella corrente.
 - `pviz check` (fase 2) controlla errori, collegamenti rotti e proposte rimaste `in_progress`;
   i file orfani arrivano con la fase 3.
 

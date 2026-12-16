@@ -19,9 +19,21 @@ singolo eseguibile, senza altre dipendenze a runtime.
 
 ## Uso
 
+**Una volta per computer**, dopo l'installazione:
+
+```sh
+pviz setup    # registra il server MCP pviz in Claude Code, Codex e Antigravity (quelli installati)
+```
+
+Poi, in qualsiasi repo, basta dire all'agent **"inizializza pviz"**: crea `.viz/` (solo se
+non esiste già), configura le sue istruzioni, apre la UI nel browser ed esplora la repo per
+scrivere la prima versione dell'architettura, che vedi comparire in tempo reale.
+
+In alternativa, da terminale:
+
 ```sh
 cd ~/progetti/mia-repo
-pviz init --agents claude-code,codex   # una volta per repo: crea .viz/
+pviz init --agents claude-code,codex   # crea .viz/ e la configurazione di progetto per gli agent
 pviz                                   # avvia la UI e apre il browser
 ```
 
@@ -29,6 +41,7 @@ pviz                                   # avvia la UI e apre il browser
 |---|---|
 | `pviz` / `pviz serve` | Avvia la UI per la repo corrente (porta 4747 o la prima libera). Opzioni: `--port`, `--no-open`, `--root` |
 | `pviz init` | Crea `.viz/` e configura gli agent. Opzioni: `--name`, `--agents claude-code,codex,antigravity`, `--approval always\|optional\|never`. Si può rilanciare: aggiorna solo le parti di pviz |
+| `pviz setup` | Registra pviz a livello utente negli agent (`--agents` per sceglierli) |
 | `pviz mcp` | Server MCP su stdio: lo lancia l'agent, non tu |
 | `pviz check` | Verifica la coerenza dello schema (errori, collegamenti rotti, proposte rimaste in corso). `--hook` per l'hook Stop di Claude Code |
 | `pviz schema [--out DIR]` | JSON Schema dei file di `.viz/` |
@@ -69,13 +82,13 @@ groups:
 
 ## Lavorare con l'agent
 
-`pviz init --agents ...` prepara tutto il necessario:
+`pviz init --agents ...` (o "inizializza pviz" detto all'agent) prepara tutto il necessario:
 
 | Agent | Cosa viene configurato |
 |---|---|
 | tutti | sezione pviz in `AGENTS.md` (le regole da seguire) |
 | Claude Code | `CLAUDE.md` importa `AGENTS.md`; server MCP in `.mcp.json`; hook Stop in `.claude/settings.json` che esegue `pviz check` e impedisce di chiudere il lavoro con uno schema incoerente |
-| Codex | server MCP in `.codex/config.toml` |
+| Codex | server MCP in `.codex/config.toml` (solo con `pviz init`: con `pviz setup` è globale) |
 | Antigravity | regole in `.agent/rules/pviz.md`; lo snippet per il server MCP (configurazione globale) viene stampato a terminale |
 
 Il flusso tipico:
@@ -92,7 +105,7 @@ La modalità di approvazione si sceglie in `config.yaml`:
 `always` (l'agent aspetta la tua approvazione), `optional` (procede subito, la proposta resta
 visibile), `never` (solo tracciamento).
 
-Strumenti MCP: `get_architecture`, `get_component`, `find_components_for_file`,
+Strumenti MCP: `init_project`, `set_architecture` (solo per la prima stesura), `get_architecture`, `get_component`, `find_components_for_file`,
 `propose_changeset`, `list_changesets`, `get_changeset`, `update_changeset`,
 `wait_for_approval`, `complete_changeset`, `check_consistency`.
 

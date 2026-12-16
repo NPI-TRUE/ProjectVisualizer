@@ -19,21 +19,34 @@ use crate::project::{self, Level, Loader};
 const PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
 
 const INSTRUCTIONS: &str = "pviz mostra all'utente, in tempo reale, l'architettura del progetto \
-(.viz/architecture.yaml). Prima di cambiare la struttura del codice proponi la modifica con \
-propose_changeset; rispetta la modalità di approvazione; quando hai finito chiama \
-complete_changeset e poi check_consistency.";
+(.viz/architecture.yaml). Se l'utente chiede di inizializzare pviz, chiama init_project e segui \
+le istruzioni che restituisce. Nelle repo dove pviz non è inizializzato ignora questi strumenti \
+(non inizializzarlo di tua iniziativa). Dove è inizializzato: prima di cambiare la struttura del \
+codice proponi la modifica con propose_changeset; rispetta la modalità di approvazione; quando \
+hai finito chiama complete_changeset e poi check_consistency.";
+
+const NOT_INITIALIZED: &str = "pviz non è inizializzato in questa repo: ignora gli strumenti pviz, \
+a meno che l'utente chieda esplicitamente di inizializzarlo (in quel caso usa init_project).";
+
+/// Id of the `roots/list` request sent to the client.
+const ROOTS_REQUEST_ID: &str = "pviz-roots";
 
 struct Server {
     root: PathBuf,
+    /// `--root` was given: MCP roots from the client are ignored.
+    explicit_root: bool,
     client: String,
+    client_supports_roots: bool,
 }
 
-pub fn run(root: PathBuf) -> Result<()> {
+pub fn run(root: PathBuf, explicit_root: bool) -> Result<()> {
     maybe_autostart_ui(&root);
 
     let mut server = Server {
         root,
+        explicit_root,
         client: "agent".to_string(),
+        client_supports_roots: false,
     };
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout().lock();
@@ -53,11 +66,27 @@ pub fn run(root: PathBuf) -> Result<()> {
                 continue;
             }
         };
+        let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
+
+        // Response to our `roots/list` request: the workspace folder of the agent.
+        if method.is_empty() {
+            if msg.get("id").and_then(Value::as_str) == Some(ROOTS_REQUEST_ID) {
+                server.apply_roots(&msg["result"]);
+            }
+            continue;
+        }
+
         // Notifications (no id) need no answer.
         let Some(id) = msg.get("id").cloned() else {
+            let wants_roots = matches!(method, "notifications/initialized" | "notifications/roots/list_changed");
+            if wants_roots && server.client_supports_roots && !server.explicit_root {
+                write_msg(
+                    &mut stdout,
+                    &json!({"jsonrpc": "2.0", "id": ROOTS_REQUEST_ID, "method": "roots/list"}),
+                )?;
+            }
             continue;
         };
-        let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
         let params = msg.get("params").cloned().unwrap_or(Value::Null);
         let response = match server.handle(method, params) {
             Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
@@ -85,6 +114,7 @@ impl Server {
                 if let Some(name) = params.pointer("/clientInfo/name").and_then(Value::as_str) {
                     self.client = name.to_string();
                 }
+                self.client_supports_roots = params.pointer("/capabilities/roots").is_some();
                 let requested = params
                     .get("protocolVersion")
                     .and_then(Value::as_str)
@@ -116,12 +146,28 @@ impl Server {
         }
     }
 
-    fn call(&self, name: &str, args: Value) -> Result<String> {
+    /// Uses the first `file://` root sent by the client as project folder.
+    fn apply_roots(&mut self, result: &Value) {
+        let uri = result["roots"]
+            .as_array()
+            .and_then(|r| r.first())
+            .and_then(|r| r["uri"].as_str());
+        if let Some(path) = uri.and_then(|u| u.strip_prefix("file://")) {
+            let path = PathBuf::from(percent_decode(path));
+            if path.is_dir() {
+                self.root = project::find_root(&path);
+            }
+        }
+    }
+
+    fn call(&mut self, name: &str, args: Value) -> Result<String> {
+        match name {
+            "init_project" => return self.init_project(parse(args)?),
+            "set_architecture" => return self.set_architecture(parse(args)?),
+            _ => {}
+        }
         if !project::viz_dir(&self.root).is_dir() {
-            bail!(
-                "pviz non è inizializzato in {}: esegui `pviz init` (o chiedi all'utente di farlo)",
-                self.root.display()
-            );
+            return Ok(NOT_INITIALIZED.to_string());
         }
         match name {
             "get_architecture" => self.get_architecture(),
@@ -165,6 +211,124 @@ impl Server {
 
     fn approval(&self) -> ApprovalMode {
         self.config().map(|c| c.approval).unwrap_or_default()
+    }
+
+    fn init_project(&mut self, a: InitArgs) -> Result<String> {
+        if let Some(p) = a.path {
+            let p = PathBuf::from(p);
+            let p = if p.is_absolute() { p } else { self.root.join(p) };
+            self.root = p.canonicalize().map_err(|e| anyhow!("cartella {} non valida: {e}", p.display()))?;
+        }
+        let root = self.root.clone();
+        let initialized = project::viz_dir(&root).is_dir();
+        if !initialized {
+            let home = std::env::var_os("HOME").map(PathBuf::from);
+            let is_repo = root.join(".git").exists();
+            if !is_repo || Some(&root) == home.as_ref() || root.parent().is_none() {
+                bail!(
+                    "{} non sembra la radice di un progetto (manca .git). Chiedi all'utente in quale \
+                     cartella inizializzare pviz e richiama init_project con `path`.",
+                    root.display()
+                );
+            }
+            project::init(
+                &root,
+                &project::InitOptions {
+                    name: None,
+                    agents: Vec::new(),
+                    approval: ApprovalMode::Always,
+                },
+            )?;
+        }
+
+        // Instructions and hooks for the agent calling us (and any other requested).
+        let mut agents: Vec<String> = a.agents.unwrap_or_default();
+        if let Some(me) = crate::agents::detect(&self.client)
+            && !agents.iter().any(|x| x == me) {
+                agents.push(me.to_string());
+            }
+        let mut configured = project::configured_agents(&root);
+        for ag in &agents {
+            if !configured.contains(ag) {
+                configured.push(ag.clone());
+            }
+        }
+        project::set_configured_agents(&root, &configured)?;
+        // The MCP server is evidently already configured (we are it): no project MCP config.
+        let integration = crate::agents::integrate(&root, &agents, false)?;
+
+        let url = start_ui(&root);
+        let empty = changeset::load_architecture(&root)
+            .map(|a| a.components.is_empty())
+            .unwrap_or(true);
+
+        let mut out = if initialized {
+            format!("pviz era già inizializzato in {}.\n", root.display())
+        } else {
+            format!("pviz inizializzato in {}.\n", root.display())
+        };
+        for l in integration {
+            out.push_str(&format!("- {l}\n"));
+        }
+        match &url {
+            Some((u, true)) => out.push_str(&format!("UI: {u} (aperta ora nel browser dell'utente)\n")),
+            Some((u, false)) => out.push_str(&format!("UI: {u} (già attiva)\n")),
+            None => out.push_str("UI: l'utente può avviarla con il comando `pviz` nella repo.\n"),
+        }
+        if empty {
+            out.push_str(POPULATE_GUIDE);
+        } else {
+            out.push_str(
+                "\nL'architettura è già descritta: non riscriverla. Riassumi all'utente lo stato \
+                 (get_architecture) e da ora in poi segui le regole di pviz (propose_changeset prima \
+                 dei cambiamenti strutturali).",
+            );
+        }
+        Ok(out)
+    }
+
+    fn set_architecture(&self, a: SetArchitectureArgs) -> Result<String> {
+        if !project::viz_dir(&self.root).is_dir() {
+            bail!("pviz non è inizializzato: chiama prima init_project");
+        }
+        let current = changeset::load_architecture(&self.root).unwrap_or_default();
+        if !current.components.is_empty() {
+            bail!(
+                "l'architettura esiste già: set_architecture serve solo per la prima stesura. \
+                 Per modificarla usa propose_changeset."
+            );
+        }
+        // Validate references before writing.
+        let ids: std::collections::HashSet<&str> =
+            a.architecture.components.iter().map(|c| c.id.as_str()).collect();
+        if ids.len() != a.architecture.components.len() {
+            bail!("ci sono id di componenti duplicati");
+        }
+        let mut errors = Vec::new();
+        for e in &a.architecture.edges {
+            for end in [&e.from, &e.to] {
+                if !ids.contains(end.as_str()) {
+                    errors.push(format!("collegamento {} → {}: '{end}' non esiste", e.from, e.to));
+                }
+            }
+        }
+        if !errors.is_empty() {
+            bail!("architettura non valida:\n- {}", errors.join("\n- "));
+        }
+        changeset::write_architecture(&self.root, &a.architecture)?;
+        let (report, problems) = check_report(&self.root);
+        Ok(format!(
+            "Architettura scritta ({} componenti, {} collegamenti): l'utente la vede già nella UI.\n{}{}",
+            a.architecture.components.len(),
+            a.architecture.edges.len(),
+            report,
+            if problems {
+                "\nCorreggi i problemi con propose_changeset (o, se sono solo percorsi sbagliati, \
+                 segnalalo all'utente)."
+            } else {
+                ""
+            }
+        ))
     }
 
     fn get_architecture(&self) -> Result<String> {
@@ -398,6 +562,66 @@ impl Server {
     }
 }
 
+const POPULATE_GUIDE: &str = "
+L'architettura è vuota. Ora descrivila:
+1. Esplora la repo: struttura delle cartelle, entrypoint, moduli principali, configurazioni,
+   script di training/valutazione, dati. Ignora file generati, dipendenze, cache.
+2. Costruisci una vista d'insieme: 5–20 componenti (id snake_case, label leggibile, kind tra
+   module/dataset/model/experiment/service/config o simili, description di una riga). Usa i
+   gruppi per le macro-aree. Ogni componente elenca i suoi `files` (percorsi o glob, relativi
+   alla radice); usa {path, symbol} se un componente è una singola funzione/classe in un file
+   più grande.
+3. Aggiungi gli `edges` per i flussi principali (dati, chiamate, checkpoint), con una label breve.
+4. Scrivila con set_architecture (una sola volta: le modifiche successive passano da
+   propose_changeset), poi chiama check_consistency e correggi i percorsi sbagliati.
+5. Riassumi all'utente cosa hai rappresentato e cosa hai lasciato fuori.
+";
+
+/// Starts the UI in the background (with the browser) if not running.
+/// Returns its URL and whether it was started now.
+fn start_ui(root: &Path) -> Option<(String, bool)> {
+    if let Some(url) = crate::server::running_instance(root) {
+        return Some((url, false));
+    }
+    let exe = std::env::current_exe().ok()?;
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args(["serve", "--root"])
+        .arg(root)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    cmd.spawn().ok()?;
+    for _ in 0..20 {
+        std::thread::sleep(Duration::from_millis(150));
+        if let Some(url) = crate::server::running_instance(root) {
+            return Some((url, true));
+        }
+    }
+    None
+}
+
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len()
+            && let Ok(b) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                out.push(b);
+                i += 3;
+                continue;
+            }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 fn summary(cs: &Changeset) -> String {
     let mut out = format!(
         "- {} [{}] {}{}\n",
@@ -481,6 +705,22 @@ fn parse<T: serde::de::DeserializeOwned>(args: Value) -> Result<T> {
 struct Empty {}
 
 #[derive(Deserialize, JsonSchema)]
+struct InitArgs {
+    /// Project folder, only if different from the current repository (absolute or relative).
+    #[serde(default)]
+    path: Option<String>,
+    /// Extra agents to configure besides the calling one (claude-code, codex, antigravity).
+    #[serde(default)]
+    agents: Option<Vec<String>>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct SetArchitectureArgs {
+    /// Full architecture: components (with files), edges, groups.
+    architecture: crate::model::Architecture,
+}
+
+#[derive(Deserialize, JsonSchema)]
 struct IdArgs {
     /// Id of the component or changeset (e.g. `trainer`, `cs-0003`).
     id: String,
@@ -551,6 +791,16 @@ fn tool(name: &str, description: &str, input: Value) -> Value {
 
 fn tools() -> Vec<Value> {
     vec![
+        tool(
+            "init_project",
+            "Inizializza pviz nella repo corrente se non lo è già (crea .viz/, istruzioni per l'agent, apre la UI) e restituisce i passi successivi. Usalo SOLO quando l'utente lo chiede (es. \"inizializza pviz\").",
+            schema::<InitArgs>(),
+        ),
+        tool(
+            "set_architecture",
+            "Scrive la prima versione dell'architettura (solo se è ancora vuota, subito dopo init_project). Per le modifiche successive usa propose_changeset.",
+            schema::<SetArchitectureArgs>(),
+        ),
         tool(
             "get_architecture",
             "Architettura implementata (.viz/architecture.yaml), proposte aperte e modalità di approvazione. Chiamalo all'inizio del lavoro.",

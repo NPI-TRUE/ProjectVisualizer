@@ -31,6 +31,13 @@ enum Cmd {
     Serve(ServeArgs),
     /// Crea la cartella `.viz/` nella repo corrente.
     Init(InitArgs),
+    /// Registra pviz negli agent installati (una volta per computer): dopo basta dire
+    /// all'agent "inizializza pviz" in qualsiasi repo.
+    Setup {
+        /// Agent da configurare (default: quelli trovati sul computer).
+        #[arg(long, value_delimiter = ',')]
+        agents: Vec<String>,
+    },
     /// Server MCP su stdio, da far lanciare all'agent (Claude Code, Codex, Antigravity).
     Mcp {
         #[arg(long)]
@@ -166,7 +173,7 @@ async fn main() -> Result<()> {
                 project::set_configured_agents(&root, &args.agents)?;
                 args.agents
             };
-            let lines = agents::integrate(&root, &agents)?;
+            let lines = agents::integrate(&root, &agents, true)?;
             if !lines.is_empty() {
                 println!("\nIntegrazione agent ({}):", agents.join(", "));
                 for l in lines {
@@ -177,7 +184,29 @@ async fn main() -> Result<()> {
             println!("\nAvvia la UI con: pviz");
             Ok(())
         }
-        Some(Cmd::Mcp { root }) => mcp::run(resolve_root(root)?),
+        Some(Cmd::Mcp { root }) => {
+            let explicit = root.is_some();
+            mcp::run(resolve_root(root)?, explicit)
+        }
+        Some(Cmd::Setup { agents: list }) => {
+            let list = if list.is_empty() { agents::installed_agents() } else { list };
+            if list.is_empty() {
+                println!("Nessun agent trovato. Usa --agents claude-code,codex,antigravity");
+                return Ok(());
+            }
+            println!("Configuro pviz per: {}", list.join(", "));
+            for l in agents::setup_global(&list)? {
+                println!("  · {l}");
+            }
+            if !std::env::var_os("PATH")
+                .map(|p| std::env::split_paths(&p).any(|d| d.join("pviz").is_file()))
+                .unwrap_or(false)
+            {
+                println!("\n! `pviz` non è nel PATH: installalo con `cargo install --path .`");
+            }
+            println!("\nOra, in qualsiasi repo, basta dire all'agent: \"inizializza pviz\".");
+            Ok(())
+        }
         Some(Cmd::Check { hook, root }) => {
             let root = resolve_root(root)?;
             if hook {

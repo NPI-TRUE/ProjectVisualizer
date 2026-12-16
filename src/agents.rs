@@ -40,8 +40,24 @@ allineato al codice. Usa gli strumenti del server MCP `pviz`.
 Se il server MCP `pviz` non è disponibile, aggiorna direttamente `.viz/architecture.yaml`
 seguendo lo schema in `.viz/schemas/architecture.schema.json`."#;
 
+/// Maps the MCP `clientInfo.name` to one of [`AGENTS`].
+pub fn detect(client: &str) -> Option<&'static str> {
+    let c = client.to_lowercase();
+    if c.contains("claude") {
+        Some("claude-code")
+    } else if c.contains("codex") {
+        Some("codex")
+    } else if c.contains("antigravity") || c.contains("gemini") {
+        Some("antigravity")
+    } else {
+        None
+    }
+}
+
 /// Applies the integration for the given agents; returns human readable lines.
-pub fn integrate(root: &Path, agents: &[String]) -> Result<Vec<String>> {
+/// `project_mcp`: also write project-level MCP config (not needed when pviz is
+/// registered globally with `pviz setup`).
+pub fn integrate(root: &Path, agents: &[String], project_mcp: bool) -> Result<Vec<String>> {
     let mut out = Vec::new();
     if agents.is_empty() {
         return Ok(out);
@@ -64,10 +80,12 @@ pub fn integrate(root: &Path, agents: &[String]) -> Result<Vec<String>> {
         )?;
         out.push("CLAUDE.md: import di AGENTS.md".into());
 
-        merge_json(&root.join(".mcp.json"), |v| {
-            v["mcpServers"]["pviz"] = json!({ "command": "pviz", "args": ["mcp"] });
-        })?;
-        out.push(".mcp.json: server MCP pviz (Claude Code chiederà di approvarlo)".into());
+        if project_mcp {
+            merge_json(&root.join(".mcp.json"), |v| {
+                v["mcpServers"]["pviz"] = json!({ "command": "pviz", "args": ["mcp"] });
+            })?;
+            out.push(".mcp.json: server MCP pviz (Claude Code chiederà di approvarlo)".into());
+        }
 
         merge_json(&root.join(".claude/settings.json"), |v| {
             let stop = v["hooks"]["Stop"].as_array().cloned().unwrap_or_default();
@@ -80,10 +98,10 @@ pub fn integrate(root: &Path, agents: &[String]) -> Result<Vec<String>> {
                 v["hooks"]["Stop"] = Value::Array(stop);
             }
         })?;
-        out.push(".claude/settings.json: hook Stop → pviz check".into());
+        out.push(".claude/settings.json: hook Stop → pviz check (attivo dalla prossima sessione)".into());
     }
 
-    if has("codex") {
+    if has("codex") && project_mcp {
         let path = root.join(".codex/config.toml");
         let current = fs::read_to_string(&path).unwrap_or_default();
         if !current.contains("[mcp_servers.pviz]") {
@@ -105,6 +123,8 @@ pub fn integrate(root: &Path, agents: &[String]) -> Result<Vec<String>> {
         let path = root.join(".agent/rules/pviz.md");
         write_atomic(&path, format!("{INSTRUCTIONS}\n").as_bytes())?;
         out.push(".agent/rules/pviz.md: regole pviz per Antigravity".into());
+    }
+    if has("antigravity") && project_mcp {
         // Antigravity's MCP config is global: pass the root explicitly.
         let snippet = json!({ "pviz": { "command": "pviz", "args": ["mcp", "--root", root.display().to_string()] } });
         out.push(format!(
@@ -141,4 +161,99 @@ fn merge_json(path: &Path, f: impl FnOnce(&mut Value)) -> Result<()> {
     };
     f(&mut v);
     write_atomic(path, (serde_json::to_string_pretty(&v)? + "\n").as_bytes())
+}
+
+// ---------------------------------------------------------------------------
+// global setup (`pviz setup`)
+// ---------------------------------------------------------------------------
+
+fn home() -> Option<std::path::PathBuf> {
+    std::env::var_os("HOME").map(std::path::PathBuf::from)
+}
+
+fn in_path(bin: &str) -> bool {
+    std::env::var_os("PATH")
+        .map(|paths| std::env::split_paths(&paths).any(|d| d.join(bin).is_file()))
+        .unwrap_or(false)
+}
+
+/// Agents that look installed on this machine.
+pub fn installed_agents() -> Vec<String> {
+    let home = home().unwrap_or_default();
+    let mut out = Vec::new();
+    if in_path("claude") {
+        out.push("claude-code".to_string());
+    }
+    if in_path("codex") || home.join(".codex").is_dir() {
+        out.push("codex".to_string());
+    }
+    if home.join(".gemini/antigravity").is_dir() {
+        out.push("antigravity".to_string());
+    }
+    out
+}
+
+/// Registers the pviz MCP server at user level, so `init_project` is available in every repo.
+pub fn setup_global(agents: &[String]) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    let home = home().context("HOME non impostata")?;
+    for agent in agents {
+        match agent.as_str() {
+            "claude-code" => {
+                let exists = std::process::Command::new("claude")
+                    .args(["mcp", "get", "pviz"])
+                    .output()
+                    .map(|o| o.status.success())
+                    .unwrap_or(false);
+                if exists {
+                    out.push("Claude Code: server MCP pviz già registrato".into());
+                    continue;
+                }
+                let ok = std::process::Command::new("claude")
+                    .args(["mcp", "add", "--scope", "user", "pviz", "--", "pviz", "mcp"])
+                    .output()
+                    .map(|o| o.status.success())
+                    .unwrap_or(false);
+                out.push(if ok {
+                    "Claude Code: server MCP pviz registrato (scope user)".into()
+                } else {
+                    "Claude Code: registrazione fallita, esegui a mano: \
+                     claude mcp add --scope user pviz -- pviz mcp"
+                        .into()
+                });
+            }
+            "codex" => {
+                let path = home.join(".codex/config.toml");
+                let current = fs::read_to_string(&path).unwrap_or_default();
+                if current.contains("[mcp_servers.pviz]") {
+                    out.push("Codex: server MCP pviz già presente in ~/.codex/config.toml".into());
+                } else {
+                    let mut new = current;
+                    if !new.is_empty() && !new.ends_with('\n') {
+                        new.push('\n');
+                    }
+                    new.push_str("\n[mcp_servers.pviz]\ncommand = \"pviz\"\nargs = [\"mcp\"]\n");
+                    write_atomic(&path, new.as_bytes())?;
+                    out.push("Codex: server MCP pviz aggiunto a ~/.codex/config.toml".into());
+                }
+            }
+            "antigravity" => {
+                let path = home.join(".gemini/antigravity/mcp_config.json");
+                if path.is_file() {
+                    merge_json(&path, |v| {
+                        v["mcpServers"]["pviz"] = json!({ "command": "pviz", "args": ["mcp"] });
+                    })?;
+                    out.push(format!("Antigravity: server MCP pviz aggiunto a {}", path.display()));
+                } else {
+                    out.push(
+                        "Antigravity: aggiungi dalla UI (Manage MCP servers → View raw config), \
+                         dentro \"mcpServers\": \"pviz\": {\"command\": \"pviz\", \"args\": [\"mcp\"]}"
+                            .into(),
+                    );
+                }
+            }
+            other => out.push(format!("! agent sconosciuto '{other}'")),
+        }
+    }
+    Ok(out)
 }
