@@ -571,7 +571,10 @@ L'architettura è vuota. Ora descrivila:
    gruppi per le macro-aree. Ogni componente elenca i suoi `files` (percorsi o glob, relativi
    alla radice); usa {path, symbol} se un componente è una singola funzione/classe in un file
    più grande.
-3. Aggiungi gli `edges` per i flussi principali (dati, chiamate, checkpoint), con una label breve.
+3. Aggiungi gli `edges` per i flussi principali (dati, chiamate, checkpoint). Le label devono
+   essere brevissime (1–3 parole, es. \"batches\", \"checkpoint\") o assenti: niente firme di
+   funzioni, tipi o elenchi, che rendono il diagramma illeggibile (mettili nella description).
+   Anche le label dei componenti vanno tenute corte (1–4 parole). Il layout lo calcola pviz.
 4. Scrivila con set_architecture (una sola volta: le modifiche successive passano da
    propose_changeset), poi chiama check_consistency e correggi i percorsi sbagliati.
 5. Riassumi all'utente cosa hai rappresentato e cosa hai lasciato fuori.

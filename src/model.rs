@@ -61,6 +61,10 @@ pub struct UiConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub editor: Option<String>,
 
+    /// Distance between boxes in the automatic layout (1 = default, 1.5 = more room).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spacing: Option<f64>,
+
     /// Visual style per component `kind`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub kinds: BTreeMap<String, KindStyle>,

@@ -123,59 +123,105 @@ export interface DiagramResult {
 const elk = new ELK();
 
 // ELK reads spacing from the parent of each node, so groups need them too.
-const SPACING = {
-  "elk.spacing.nodeNode": "48",
-  "elk.layered.spacing.nodeNodeBetweenLayers": "110",
-  "elk.spacing.edgeNode": "24",
-  "elk.spacing.edgeEdge": "16",
-  "elk.spacing.edgeLabel": "8",
-};
+/**
+ * ELK spacing. Edge labels are not given to ELK (it would add a layer per label, doubling
+ * the depth of the graph): the gap between layers is widened to fit the longest label
+ * instead. `factor` comes from `ui.spacing` in config.yaml (1 = default).
+ */
+function spacing(factor: number, direction: "RIGHT" | "DOWN", maxLabel: { width: number; height: number }) {
+  const f = (v: number) => String(Math.round(v * factor));
+  const across = direction === "RIGHT" ? maxLabel.width : maxLabel.height;
+  return {
+    "elk.spacing.nodeNode": f(direction === "RIGHT" ? 56 : Math.max(70, Math.min(maxLabel.width, 160))),
+    "elk.layered.spacing.nodeNodeBetweenLayers": f(Math.min(360, Math.max(100, across + 70))),
+    "elk.spacing.edgeNode": f(30),
+    "elk.spacing.edgeEdge": f(20),
+    "elk.layered.spacing.edgeNodeBetweenLayers": f(30),
+    "elk.layered.spacing.edgeEdgeBetweenLayers": f(16),
+  };
+}
 
-async function autoLayout(arch: Architecture, sizes: Record<string, { width: number; height: number }>) {
+const EDGE_LABEL_FONT = 16;
+
+/** Approximate size of an edge label in the hand-drawn font, so ELK can make room for it. */
+function labelSize(text: string) {
+  const lines = text.split("\n");
+  const longest = Math.max(...lines.map((l) => l.length));
+  return { width: Math.ceil(longest * EDGE_LABEL_FONT * 0.6) + 12, height: lines.length * 22 + 6 };
+}
+
+async function autoLayout(
+  arch: Architecture,
+  sizes: Record<string, { width: number; height: number }>,
+  factor: number,
+) {
+  const labels = arch.edges.filter((e) => e.label).map((e) => labelSize(e.label!));
+  const maxLabel = {
+    width: Math.max(0, ...labels.map((l) => l.width)),
+    height: Math.max(0, ...labels.map((l) => l.height)),
+  };
   const ids = new Set(arch.components.map((c) => c.id));
   const groupIds = new Set(arch.groups.map((g) => g.id));
-  const groupChildren: Record<string, ElkNode[]> = {};
-  const topLevel: ElkNode[] = [];
 
-  for (const c of arch.components) {
-    const node: ElkNode = { id: c.id, ...sizes[c.id] };
-    if (c.group && groupIds.has(c.group)) (groupChildren[c.group] ??= []).push(node);
-    else topLevel.push(node);
-  }
-  for (const g of arch.groups) {
-    const children = groupChildren[g.id];
-    if (!children?.length) continue;
-    topLevel.push({
-      id: `group:${g.id}`,
-      children,
+  // Built from scratch for each direction: ELK mutates its input.
+  const buildGraph = (direction: "RIGHT" | "DOWN"): ElkNode => {
+    const SPACING = spacing(factor, direction, maxLabel);
+    const groupChildren: Record<string, ElkNode[]> = {};
+    const topLevel: ElkNode[] = [];
+    for (const c of arch.components) {
+      const node: ElkNode = { id: c.id, ...sizes[c.id] };
+      if (c.group && groupIds.has(c.group)) (groupChildren[c.group] ??= []).push(node);
+      else topLevel.push(node);
+    }
+    for (const g of arch.groups) {
+      const children = groupChildren[g.id];
+      if (!children?.length) continue;
+      topLevel.push({
+        id: `group:${g.id}`,
+        children,
+        layoutOptions: {
+          ...SPACING,
+          "elk.padding": `[top=${GROUP_PAD.top},left=${GROUP_PAD.left},bottom=${GROUP_PAD.bottom},right=${GROUP_PAD.right}]`,
+        },
+      });
+    }
+    return {
+      id: "root",
       layoutOptions: {
+        "elk.algorithm": "layered",
+        "elk.direction": direction,
+        "elk.hierarchyHandling": "INCLUDE_CHILDREN",
         ...SPACING,
-        "elk.padding": `[top=${GROUP_PAD.top},left=${GROUP_PAD.left},bottom=${GROUP_PAD.bottom},right=${GROUP_PAD.right}]`,
+        "elk.spacing.componentComponent": "80",
+        "elk.edgeRouting": "ORTHOGONAL",
+        // Edge sections in absolute coordinates (default is relative to the container).
+        "elk.json.edgeCoords": "ROOT",
       },
-    });
-  }
-
-  const graph: ElkNode = {
-    id: "root",
-    layoutOptions: {
-      "elk.algorithm": "layered",
-      "elk.direction": "RIGHT",
-      "elk.hierarchyHandling": "INCLUDE_CHILDREN",
-      ...SPACING,
-      "elk.spacing.componentComponent": "80",
-      "elk.edgeRouting": "ORTHOGONAL",
-      // Edge sections in absolute coordinates (default is relative to the container).
-      "elk.json.edgeCoords": "ROOT",
-    },
-    children: topLevel,
-    edges: arch.edges.flatMap((e, i) =>
-      ids.has(e.from) && ids.has(e.to) && e.from !== e.to
-        ? [{ id: `e${i}`, sources: [e.from], targets: [e.to] }]
-        : [],
-    ),
+      children: topLevel,
+      edges: arch.edges.flatMap((e, i) =>
+        ids.has(e.from) && ids.has(e.to) && e.from !== e.to
+          ? [{ id: `e${i}`, sources: [e.from], targets: [e.to] }]
+          : [],
+      ),
+    };
   };
 
-  const result = await elk.layout(graph);
+  // Lay out both ways and keep the one whose proportions best fit the screen:
+  // long chains are unreadable as a single very wide row.
+  const target = Math.max(1, window.innerWidth / Math.max(1, window.innerHeight));
+  let result: ElkNode | null = null;
+  let bestScore = Infinity;
+  for (const direction of ["RIGHT", "DOWN"] as const) {
+    const r = await elk.layout(buildGraph(direction));
+    const ratio = (r.width ?? 1) / Math.max(1, r.height ?? 1);
+    // Prefer the horizontal layout slightly (reads left to right) when both are close.
+    const score = Math.abs(Math.log(ratio / target)) + (direction === "DOWN" ? 0.15 : 0);
+    if (score < bestScore) {
+      bestScore = score;
+      result = r;
+    }
+  }
+  if (!result) return { positions: {}, routes: {} };
   const positions: Record<string, { x: number; y: number }> = {};
   const walk = (node: ElkNode, ox: number, oy: number) => {
     for (const child of node.children ?? []) {
@@ -195,7 +241,11 @@ async function autoLayout(arch: Architecture, sizes: Record<string, { width: num
     const { startPoint: a, endPoint: b } = section;
     // Small jogs look like glitches with the hand-drawn style (and attract the
     // label, placed on the middle segment): draw those edges straight.
-    const bends = Math.abs(a.y - b.y) < 24 ? [] : (section.bendPoints ?? []);
+    // Only if every bend stays close to the straight line: edges that ELK routed
+    // around other boxes must keep their detour.
+    const raw = section.bendPoints ?? [];
+    const nearlyStraight = raw.every((p) => distanceToLine(p, a, b) < 24);
+    const bends = nearlyStraight ? [] : raw;
     routes[Number(e.id.slice(1))] = [a, ...bends, b];
   }
   return { positions, routes };
@@ -204,6 +254,12 @@ async function autoLayout(arch: Architecture, sizes: Record<string, { width: num
 interface Point {
   x: number;
   y: number;
+}
+
+function distanceToLine(p: Point, a: Point, b: Point) {
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  if (len === 0) return Math.hypot(p.x - a.x, p.y - a.y);
+  return Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / len;
 }
 
 export async function buildDiagram(view: Overlay, layout: Layout, config: Config | null): Promise<DiagramResult> {
@@ -219,7 +275,7 @@ export async function buildDiagram(view: Overlay, layout: Layout, config: Config
   }
 
   const auto = components.length
-    ? await autoLayout({ ...arch, components }, sizes)
+    ? await autoLayout({ ...arch, components }, sizes, Math.min(3, Math.max(0.5, config?.ui?.spacing ?? 1)))
     : { positions: {}, routes: {} };
   const boxes: Record<string, Box> = {};
   for (const c of components) {
@@ -331,12 +387,13 @@ export async function buildDiagram(view: Overlay, layout: Layout, config: Config
       height: Math.max(...ys) - Math.min(...ys),
       strokeColor: "#1e1e1e",
       roughness: 1,
-      roundness: route && route.length > 2 ? { type: 2 } : null,
+      // Sharp corners: a curved spline through orthogonal bends swings far off the route.
+      roundness: null,
       ...markStroke(view.edges[edgeKey(e.from, e.to)]),
       start: { id: componentElementId(e.from) },
       end: { id: componentElementId(e.to) },
       label: e.label
-        ? { text: e.label, fontSize: 16, strokeColor: markStroke(view.edges[edgeKey(e.from, e.to)]).strokeColor }
+        ? { text: e.label, fontSize: EDGE_LABEL_FONT, strokeColor: markStroke(view.edges[edgeKey(e.from, e.to)]).strokeColor }
         : undefined,
       customData: { pviz: { type: "edge", from: e.from, to: e.to } },
     });

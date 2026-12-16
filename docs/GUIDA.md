@@ -53,7 +53,7 @@ Se un'istanza è già attiva per quella repo, apre quella invece di avviarne un'
 
 | File | Chi lo scrive | Contenuto |
 |---|---|---|
-| `config.yaml` | utente | nome, modalità di approvazione, agent, stili per `kind`, editor |
+| `config.yaml` | utente | nome, modalità di approvazione, agent, stili per `kind`, editor, spaziatura |
 | `architecture.yaml` | agent / utente | componenti, collegamenti, gruppi, file collegati |
 | `layout.json` | UI | posizioni dei riquadri spostati a mano |
 | `sketches.excalidraw` | UI | disegni liberi sopra al diagramma |
@@ -118,6 +118,10 @@ avvia `pviz mcp`.
   appena il file cambia, anche se la modifica la fa l'agent.
 - **Trascina i riquadri**: la posizione viene salvata in `layout.json` e rispettata.
   *Menu → Ripristina layout automatico* per tornare al layout calcolato.
+- **Spaziatura**: il layout lascia spazio alle etichette dei collegamenti e sceglie
+  l'orientamento (orizzontale o verticale) più adatto alla finestra. Se il diagramma è
+  ancora troppo fitto, aumenta `ui.spacing` in `config.yaml` (default `1`, da `0.5` a `3`;
+  es. `spacing: 1.5`).
 - **Clicca un riquadro**: descrizione, file collegati (anteprima e "Apri" nell'editor),
   collegamenti in entrata e in uscita.
 - **Disegna liberamente** con gli strumenti di Excalidraw: gli schizzi vengono salvati a parte.

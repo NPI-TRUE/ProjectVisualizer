@@ -41,6 +41,7 @@ export interface Config {
     autostart: boolean;
     editor?: string;
     kinds?: Record<string, { color?: string; shape?: Shape }>;
+    spacing?: number;
   };
 }
 

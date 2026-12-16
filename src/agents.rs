@@ -34,7 +34,12 @@ allineato al codice. Usa gli strumenti del server MCP `pviz`.
 5. Se l'utente chiede di "implementare le proposte", usa `list_changesets`: quelle disegnate
    dall'utente sul canvas hanno origine `canvas` e stato `draft`; completale (id, file,
    collegamenti) con `update_changeset` e sottoponile con `status: "pending"`.
-6. Le modifiche che non cambiano la struttura (bug fix, refactoring interno a un file) non
+6. Leggibilità del diagramma: `label` dei componenti brevi (1–4 parole), `label` dei
+   collegamenti brevissime (1–3 parole, es. "batches", "checkpoint") o assenti; dettagli,
+   tipi e firme vanno nella `description` del componente, non nelle etichette. Preferisci una
+   vista d'insieme (5–20 componenti, raggruppati con `groups`) a un elenco di ogni file.
+   La posizione dei blocchi la calcola pviz: non scrivere `.viz/layout.json`.
+7. Le modifiche che non cambiano la struttura (bug fix, refactoring interno a un file) non
    richiedono una proposta.
 
 Se il server MCP `pviz` non è disponibile, aggiorna direttamente `.viz/architecture.yaml`

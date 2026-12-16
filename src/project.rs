@@ -114,6 +114,7 @@ pub fn init(root: &Path, opts: &InitOptions) -> Result<Vec<String>> {
              \n\
              ui:\n\
              \x20 autostart: false\n\
+             \x20 # spacing: 1.5        # distanza tra i blocchi nel layout automatico (default 1)\n\
              \x20 # editor: \"code -g {{path}}:{{line}}\"\n\
              \x20 # kinds:\n\
              \x20 #   experiment: {{ color: \"#ffec99\" }}\n\
