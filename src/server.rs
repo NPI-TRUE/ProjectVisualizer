@@ -21,6 +21,7 @@ use notify_debouncer_mini::{DebounceEventResult, DebouncedEventBatch, new_deboun
 use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, mpsc};
 
+use crate::changeset::{self, Decision, Review, Status};
 use crate::model::{ApprovalMode, Layout};
 use crate::project::{self, Loader, Snapshot};
 
@@ -87,7 +88,7 @@ struct ServerInfo {
 }
 
 /// Returns the URL of an already running instance for this root, if any.
-fn running_instance(root: &Path) -> Option<String> {
+pub fn running_instance(root: &Path) -> Option<String> {
     let text = std::fs::read_to_string(project::viz_file(root, project::SERVER_FILE)).ok()?;
     let info: ServerInfo = serde_json::from_str(&text).ok()?;
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, info.port));
@@ -127,6 +128,7 @@ pub async fn serve(root: PathBuf, opts: ServeOptions) -> Result<()> {
         .route("/api/init", post(post_init))
         .route("/api/layout", put(put_layout))
         .route("/api/sketches", put(put_sketches))
+        .route("/api/changesets/{id}/review", post(post_review))
         .route("/api/file", get(get_file))
         .route("/api/open", post(post_open))
         .route("/api/ws", get(ws_handler))
@@ -204,6 +206,7 @@ fn write_server_file(root: &Path, port: u16, url: &str) {
 
 fn spawn_watcher(state: Shared, root: PathBuf) -> Result<()> {
     let viz = project::viz_dir(&root);
+    let changesets_dir = crate::changeset::dir(&root);
     let (ev_tx, mut ev_rx) = mpsc::unbounded_channel::<Vec<PathBuf>>();
     let viz_for_rescan = viz.clone();
     let mut debouncer = new_debouncer(
@@ -249,7 +252,10 @@ fn spawn_watcher(state: Shared, root: PathBuf) -> Result<()> {
                 if !path.starts_with(&viz) {
                     continue;
                 }
+                let in_changesets = path.parent() == Some(changesets_dir.as_path())
+                    && path.extension().and_then(|e| e.to_str()) == Some("yaml");
                 let part = match path.file_name().and_then(|n| n.to_str()) {
+                    _ if in_changesets => "changesets",
                     Some(project::CONFIG_FILE) => "config",
                     Some(project::ARCHITECTURE_FILE) => "architecture",
                     Some(project::LAYOUT_FILE) => "layout",
@@ -337,6 +343,43 @@ async fn put_layout(
     state.write_own(&project::viz_file(&root, project::LAYOUT_FILE), &json)?;
     state.reload();
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct ReviewRequest {
+    decision: Decision,
+    note: Option<String>,
+}
+
+/// Approve or reject a proposal from the UI.
+async fn post_review(
+    State(state): State<Shared>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    Json(req): Json<ReviewRequest>,
+) -> ApiResult<Json<Arc<Snapshot>>> {
+    if !id.starts_with("cs-") || id.contains(['/', '\\', '.']) {
+        return Err(bad_request("id non valido"));
+    }
+    let root = state.root();
+    let mut cs = changeset::load(&root, &id).map_err(|e| ApiError(StatusCode::NOT_FOUND, format!("{e:#}")))?;
+    if !matches!(cs.status, Status::Pending | Status::Draft) {
+        return Err(bad_request(format!("{id} è {}: non è in attesa di approvazione", cs.status.label())));
+    }
+    cs.status = match req.decision {
+        Decision::Approve => Status::Approved,
+        Decision::Reject => Status::Rejected,
+    };
+    cs.review = Some(Review {
+        decision: req.decision,
+        note: req.note.filter(|n| !n.trim().is_empty()),
+        at: Some(changeset::now()),
+    });
+    cs.updated = cs.review.as_ref().and_then(|r| r.at.clone());
+    let yaml = serde_yaml::to_string(&cs).map_err(|e| anyhow!(e))?;
+    state.write_own(&changeset::path(&root, &id), yaml.as_bytes())?;
+    let snap = state.reload();
+    state.broadcast(&["changesets"], &snap);
+    Ok(Json(snap))
 }
 
 async fn put_sketches(

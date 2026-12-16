@@ -1,6 +1,6 @@
 # ProjectVisualizer (`pviz`) — Design
 
-> Stato: fasi 0 e 1 implementate (vedi §7). Ultimo aggiornamento: 2026-12-16
+> Stato: fasi 0, 1 e 2 implementate (vedi §7). Ultimo aggiornamento: 2026-12-16
 
 ## 1. Obiettivo
 
@@ -306,12 +306,19 @@ Il collegamento run ↔ componente usa `runs:` (glob sul nome/gruppo/tag W&B) o 
 |---|---|
 | ✅ **0 — Fondamenta** | struttura repo, formati `.viz/` (con JSON Schema), `pviz init` |
 | ✅ **1 — Viewer** | `pviz serve`, watcher + WebSocket, rendering Excalidraw + ELK, `layout.json`, sidebar con file e "apri nell'editor", homepage |
-| **2 — Agent loop** | `pviz mcp`, changeset + diff visiva, pannello approvazioni, modalità `approval`, generazione istruzioni/MCP config/hook |
+| ✅ **2 — Agent loop** | `pviz mcp`, changeset + diff visiva, pannello approvazioni, modalità `approval`, generazione istruzioni/MCP config/hook |
 | **3 — Coerenza e canvas** | `pviz check`, file orfani/link rotti, attività live, proposte dal canvas, simboli via tree-sitter |
 | **4 — Esperimenti** | adapter W&B (locale + API), grafici live, confronto run, `pviz-jsonl` |
 | **5 — Extra** | timeline dell'architettura da git, adapter CSV/TensorBoard, packaging Tauri |
 
 ## 8. Decisioni prese
+
+- Server MCP implementato a mano (JSON-RPC 2.0 su stdio, protocolli 2024-11-05 → 2025-06-18),
+  senza dipendenze esterne. Le scritture passano dai file: la UI le vede tramite il watcher.
+- In modalità `always` l'agent non può né passare a `in_progress` né completare una proposta
+  non approvata; solo l'utente (dalla UI) può approvare o rifiutare.
+- `pviz check` (fase 2) controlla errori, collegamenti rotti e proposte rimaste `in_progress`;
+  i file orfani arrivano con la fase 3.
 
 - Nome del tool e del comando: **`pviz`**.
 - **Un'istanza per repo** (niente server centrale multi-progetto).

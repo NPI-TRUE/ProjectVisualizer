@@ -1,3 +1,6 @@
+mod agents;
+mod changeset;
+mod mcp;
 mod model;
 mod project;
 mod server;
@@ -28,6 +31,19 @@ enum Cmd {
     Serve(ServeArgs),
     /// Crea la cartella `.viz/` nella repo corrente.
     Init(InitArgs),
+    /// Server MCP su stdio, da far lanciare all'agent (Claude Code, Codex, Antigravity).
+    Mcp {
+        #[arg(long)]
+        root: Option<PathBuf>,
+    },
+    /// Verifica la coerenza dello schema (errori, collegamenti rotti, proposte in corso).
+    Check {
+        /// Modalità hook di Claude Code: legge l'evento da stdin, esce con 2 se ci sono problemi.
+        #[arg(long)]
+        hook: bool,
+        #[arg(long)]
+        root: Option<PathBuf>,
+    },
     /// Stampa (o scrive in una cartella) i JSON Schema dei file di `.viz/`.
     Schema {
         /// Cartella in cui scrivere gli schemi; se assente li stampa.
@@ -98,6 +114,10 @@ pub fn schemas() -> Vec<(&'static str, String)> {
             "layout.schema.json",
             pretty(schemars::schema_for!(model::Layout)),
         ),
+        (
+            "changeset.schema.json",
+            pretty(schemars::schema_for!(changeset::Changeset)),
+        ),
     ]
 }
 
@@ -129,18 +149,59 @@ async fn main() -> Result<()> {
                 &root,
                 &project::InitOptions {
                     name: args.name,
-                    agents: args.agents,
+                    agents: args.agents.clone(),
                     approval: args.approval.into(),
                 },
             )?;
             println!("pviz inizializzato in {}", root.display());
             if created.is_empty() {
-                println!("  (tutti i file esistevano già: nessuna modifica)");
+                println!("  (i file di .viz/ esistevano già)");
             }
             for f in created {
                 println!("  + {f}");
             }
+            let agents = if args.agents.is_empty() {
+                project::configured_agents(&root)
+            } else {
+                project::set_configured_agents(&root, &args.agents)?;
+                args.agents
+            };
+            let lines = agents::integrate(&root, &agents)?;
+            if !lines.is_empty() {
+                println!("\nIntegrazione agent ({}):", agents.join(", "));
+                for l in lines {
+                    println!("  · {l}");
+                }
+                println!("\nGli agent lanciano `pviz mcp`: assicurati che `pviz` sia nel PATH (cargo install --path .).");
+            }
             println!("\nAvvia la UI con: pviz");
+            Ok(())
+        }
+        Some(Cmd::Mcp { root }) => mcp::run(resolve_root(root)?),
+        Some(Cmd::Check { hook, root }) => {
+            let root = resolve_root(root)?;
+            if hook {
+                // Claude Code Stop hook: avoid loops when the agent is already
+                // continuing because of this hook.
+                let mut input = String::new();
+                let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut input);
+                let event: serde_json::Value = serde_json::from_str(&input).unwrap_or_default();
+                if event["stop_hook_active"].as_bool() == Some(true) {
+                    return Ok(());
+                }
+            }
+            let (report, problems) = mcp::check_report(&root);
+            if hook {
+                if problems {
+                    eprintln!("pviz: lo schema dell'architettura non è coerente. Correggi prima di terminare.\n{report}");
+                    std::process::exit(2);
+                }
+            } else {
+                println!("{report}");
+                if problems {
+                    std::process::exit(1);
+                }
+            }
             Ok(())
         }
         Some(Cmd::Schema { out }) => {

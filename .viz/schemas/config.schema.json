@@ -4,6 +4,15 @@
   "description": "Project-level settings (`.viz/config.yaml`).",
   "type": "object",
   "properties": {
+    "project": {
+      "description": "Human readable project name, shown in the UI.",
+      "type": "string"
+    },
+    "approval": {
+      "description": "When proposed changes must be approved by the user before being implemented.",
+      "$ref": "#/$defs/ApprovalMode",
+      "default": "always"
+    },
     "agents": {
       "description": "Agents configured for this project (e.g. `claude-code`, `codex`, `antigravity`).",
       "type": "array",
@@ -11,30 +20,21 @@
         "type": "string"
       }
     },
-    "approval": {
-      "description": "When proposed changes must be approved by the user before being implemented.",
-      "$ref": "#/$defs/ApprovalMode",
-      "default": "always"
+    "ui": {
+      "$ref": "#/$defs/UiConfig",
+      "default": {
+        "autostart": false
+      }
     },
     "check": {
       "$ref": "#/$defs/CheckConfig",
       "default": {}
-    },
-    "project": {
-      "description": "Human readable project name, shown in the UI.",
-      "type": "string"
     },
     "runs": {
       "description": "Where experiment results come from.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/RunSource"
-      }
-    },
-    "ui": {
-      "$ref": "#/$defs/UiConfig",
-      "default": {
-        "autostart": false
       }
     }
   },
@@ -61,14 +61,26 @@
         }
       ]
     },
-    "CheckConfig": {
+    "UiConfig": {
       "type": "object",
       "properties": {
-        "ignore": {
-          "description": "Glob patterns of files that don't need to belong to any component.",
-          "type": "array",
-          "items": {
-            "type": "string"
+        "autostart": {
+          "description": "Start the UI automatically when an agent launches `pviz mcp`.",
+          "type": "boolean",
+          "default": false
+        },
+        "editor": {
+          "description": "Command used to open files, e.g. `code -g {path}:{line}`.\n`{path}` is absolute, `{line}` defaults to 1. If unset pviz uses\n`$PVIZ_EDITOR`, then `code`, then the system opener.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kinds": {
+          "description": "Visual style per component `kind`.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/KindStyle"
           }
         }
       }
@@ -96,19 +108,6 @@
         }
       }
     },
-    "RunSource": {
-      "type": "object",
-      "properties": {
-        "format": {
-          "description": "Adapter: `wandb-local`, `wandb-api`, `pviz-jsonl`, `csv`, ...",
-          "type": "string"
-        }
-      },
-      "additionalProperties": true,
-      "required": [
-        "format"
-      ]
-    },
     "Shape": {
       "type": "string",
       "enum": [
@@ -117,29 +116,30 @@
         "diamond"
       ]
     },
-    "UiConfig": {
+    "CheckConfig": {
       "type": "object",
       "properties": {
-        "autostart": {
-          "description": "Start the UI automatically when an agent launches `pviz mcp`.",
-          "type": "boolean",
-          "default": false
-        },
-        "editor": {
-          "description": "Command used to open files, e.g. `code -g {path}:{line}`.\n`{path}` is absolute, `{line}` defaults to 1. If unset pviz uses\n`$PVIZ_EDITOR`, then `code`, then the system opener.",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "kinds": {
-          "description": "Visual style per component `kind`.",
-          "type": "object",
-          "additionalProperties": {
-            "$ref": "#/$defs/KindStyle"
+        "ignore": {
+          "description": "Glob patterns of files that don't need to belong to any component.",
+          "type": "array",
+          "items": {
+            "type": "string"
           }
         }
       }
+    },
+    "RunSource": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "description": "Adapter: `wandb-local`, `wandb-api`, `pviz-jsonl`, `csv`, ...",
+          "type": "string"
+        }
+      },
+      "required": [
+        "format"
+      ],
+      "additionalProperties": true
     }
   }
 }

@@ -1,0 +1,479 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Changeset",
+  "type": "object",
+  "properties": {
+    "id": {
+      "description": "`cs-NNNN`, also the file name.",
+      "type": "string"
+    },
+    "title": {
+      "description": "Short description of the change.",
+      "type": "string"
+    },
+    "note": {
+      "description": "Why the change is needed / what the user asked.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "origin": {
+      "$ref": "#/$defs/Origin",
+      "default": "chat"
+    },
+    "author": {
+      "description": "Who created it: an agent name or `user`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "$ref": "#/$defs/Status"
+    },
+    "created": {
+      "description": "RFC 3339 timestamps.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "updated": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "review": {
+      "description": "Decision of the user in the UI.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Review"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "operations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Operation"
+      },
+      "default": []
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "status"
+  ],
+  "$defs": {
+    "Origin": {
+      "oneOf": [
+        {
+          "description": "Described in the conversation with the agent.",
+          "type": "string",
+          "const": "chat"
+        },
+        {
+          "description": "Drawn by the user on the canvas.",
+          "type": "string",
+          "const": "canvas"
+        }
+      ]
+    },
+    "Status": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "rejected"
+          ]
+        },
+        {
+          "description": "Not submitted yet (e.g. a canvas proposal the agent still has to refine).",
+          "type": "string",
+          "const": "draft"
+        },
+        {
+          "description": "Waiting for the user's approval.",
+          "type": "string",
+          "const": "pending"
+        },
+        {
+          "description": "Approved, not started.",
+          "type": "string",
+          "const": "approved"
+        },
+        {
+          "description": "Being implemented.",
+          "type": "string",
+          "const": "in_progress"
+        },
+        {
+          "description": "Implemented and merged into architecture.yaml.",
+          "type": "string",
+          "const": "done"
+        }
+      ]
+    },
+    "Review": {
+      "type": "object",
+      "properties": {
+        "decision": {
+          "$ref": "#/$defs/Decision"
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "decision"
+      ]
+    },
+    "Decision": {
+      "type": "string",
+      "enum": [
+        "approve",
+        "reject"
+      ]
+    },
+    "Operation": {
+      "description": "One modification of the architecture.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "add_component"
+            },
+            "component": {
+              "$ref": "#/$defs/Component"
+            }
+          },
+          "required": [
+            "op",
+            "component"
+          ]
+        },
+        {
+          "description": "Changes only the fields present in `set`.",
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "modify_component"
+            },
+            "id": {
+              "type": "string"
+            },
+            "set": {
+              "$ref": "#/$defs/ComponentPatch"
+            }
+          },
+          "required": [
+            "op",
+            "id",
+            "set"
+          ]
+        },
+        {
+          "description": "Also removes the edges connected to the component.",
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "remove_component"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "add_edge"
+            },
+            "edge": {
+              "$ref": "#/$defs/Edge"
+            }
+          },
+          "required": [
+            "op",
+            "edge"
+          ]
+        },
+        {
+          "description": "Removes the edges between `from` and `to`.",
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "remove_edge"
+            },
+            "edge": {
+              "$ref": "#/$defs/EdgeRef"
+            }
+          },
+          "required": [
+            "op",
+            "edge"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "add_group"
+            },
+            "group": {
+              "$ref": "#/$defs/Group"
+            }
+          },
+          "required": [
+            "op",
+            "group"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "remove_group"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "id"
+          ]
+        }
+      ]
+    },
+    "Component": {
+      "description": "A box in the diagram.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "Stable identifier (snake_case recommended). Referenced by edges and changesets.",
+          "type": "string"
+        },
+        "label": {
+          "description": "Text shown in the box. Defaults to the id.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "description": "Free-form category: module, dataset, model, experiment, service, ...",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "group": {
+          "description": "Id of the group this component visually belongs to.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "files": {
+          "description": "Files implementing this component: paths, globs, or `{path, symbol}`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FileRef"
+          }
+        },
+        "runs": {
+          "description": "Glob matching the runs of this experiment (for `kind: experiment`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "metrics": {
+          "description": "Metrics to show for the linked runs.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "origin": {
+          "description": "Changeset that introduced this component.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "FileRef": {
+      "description": "Reference to source code: a path/glob, or a path plus a symbol (function, class...).",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "symbol": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
+      ]
+    },
+    "ComponentPatch": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "files": {
+          "description": "Replaces the whole list.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/FileRef"
+          }
+        },
+        "runs": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "metrics": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "Edge": {
+      "description": "An arrow between two components.",
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ]
+    },
+    "EdgeRef": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ]
+    },
+    "Group": {
+      "description": "A visual container around several components.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ]
+    }
+  }
+}

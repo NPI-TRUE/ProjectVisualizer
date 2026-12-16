@@ -1,4 +1,5 @@
 import type { Component, Snapshot } from "./api";
+import { MARK_STYLE, STATUS_LABEL } from "./diagram";
 
 interface Props {
   component: Component;
@@ -7,11 +8,22 @@ interface Props {
   onSelectComponent: (id: string) => void;
   onPreview: (path: string) => void;
   onOpen: (path: string, line?: number) => void;
+  onShowProposals: () => void;
 }
 
 /** Right sidebar with the details of the selected component. */
-export function ComponentPanel({ component, project, onClose, onSelectComponent, onPreview, onOpen }: Props) {
-  const arch = project.architecture;
+export function ComponentPanel({
+  component,
+  project,
+  onClose,
+  onSelectComponent,
+  onPreview,
+  onOpen,
+  onShowProposals,
+}: Props) {
+  const arch = project.view.architecture;
+  const mark = project.view.components[component.id];
+  const markCs = mark && project.changesets.find((c) => c.id === mark.changeset);
   const label = (id: string) => arch.components.find((c) => c.id === id)?.label ?? id;
   const incoming = arch.edges.filter((e) => e.to === component.id);
   const outgoing = arch.edges.filter((e) => e.from === component.id);
@@ -33,6 +45,23 @@ export function ComponentPanel({ component, project, onClose, onSelectComponent,
           ×
         </button>
       </header>
+
+      {mark && (
+        <button
+          className="pviz-mark-banner"
+          style={{ borderColor: MARK_STYLE[mark.state].color }}
+          onClick={onShowProposals}
+        >
+          <b style={{ color: MARK_STYLE[mark.state].color }}>
+            {MARK_STYLE[mark.state].symbol} {MARK_STYLE[mark.state].label}
+          </b>{" "}
+          nella proposta <code>{mark.changeset}</code> ({STATUS_LABEL[mark.status]})
+          {markCs && <div className="pviz-mark-title">{markCs.title}</div>}
+          {mark.fields && mark.fields.length > 0 && (
+            <div className="pviz-mark-title">Campi modificati: {mark.fields.join(", ")}</div>
+          )}
+        </button>
+      )}
 
       {component.description && <p className="pviz-description">{component.description}</p>}
 

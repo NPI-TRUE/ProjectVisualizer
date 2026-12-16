@@ -60,6 +60,48 @@ export interface Diagnostic {
   message: string;
 }
 
+export type ChangesetStatus = "draft" | "pending" | "approved" | "in_progress" | "done" | "rejected";
+
+export type Operation =
+  | { op: "add_component"; component: Component }
+  | { op: "modify_component"; id: string; set: Partial<Omit<Component, "id">> }
+  | { op: "remove_component"; id: string }
+  | { op: "add_edge"; edge: Edge }
+  | { op: "remove_edge"; edge: { from: string; to: string } }
+  | { op: "add_group"; group: Group }
+  | { op: "remove_group"; id: string };
+
+export interface Changeset {
+  id: string;
+  title: string;
+  note?: string;
+  origin: "chat" | "canvas";
+  author?: string;
+  status: ChangesetStatus;
+  created?: string;
+  updated?: string;
+  review?: { decision: "approve" | "reject"; note?: string; at?: string };
+  operations: Operation[];
+}
+
+export interface Mark {
+  state: "added" | "modified" | "removed";
+  changeset: string;
+  status: ChangesetStatus;
+  fields?: string[];
+}
+
+/** Architecture with the open changesets applied, plus diff marks. */
+export interface Overlay {
+  architecture: Architecture;
+  components: Record<string, Mark>;
+  /** Keyed by `from->to`. */
+  edges: Record<string, Mark>;
+  groups: Record<string, Mark>;
+}
+
+export const edgeKey = (from: string, to: string) => `${from}->${to}`;
+
 export interface Snapshot {
   initialized: boolean;
   root: string;
@@ -70,9 +112,11 @@ export interface Snapshot {
   sketches: { elements?: unknown[]; files?: Record<string, unknown> };
   files: Record<string, ResolvedFile[]>;
   diagnostics: Diagnostic[];
+  changesets: Changeset[];
+  view: Overlay;
 }
 
-export type ChangedPart = "all" | "config" | "architecture" | "layout" | "sketches";
+export type ChangedPart = "all" | "config" | "architecture" | "layout" | "sketches" | "changesets";
 
 export interface ProjectMessage {
   type: "project";
@@ -108,6 +152,8 @@ export const api = {
       `/api/file?path=${encodeURIComponent(path)}`,
     ),
   open: (path: string, line?: number) => request<void>("POST", "/api/open", { path, line }),
+  review: (id: string, decision: "approve" | "reject", note?: string) =>
+    request<Snapshot>("POST", `/api/changesets/${encodeURIComponent(id)}/review`, { decision, note }),
 };
 
 /** WebSocket with automatic reconnection. */

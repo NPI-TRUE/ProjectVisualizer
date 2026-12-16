@@ -418,3 +418,235 @@ body,
   box-shadow: var(--pviz-shadow);
   z-index: 30;
 }
+
+/* ---------- proposals ---------- */
+
+.pviz-top-right {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.pviz-chip-button {
+  all: unset;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 2.25rem;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: var(--island-bg-color, var(--pviz-bg));
+  box-shadow: var(--shadow-island, var(--pviz-shadow));
+  color: var(--pviz-fg);
+  font-family: var(--pviz-ui-font);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.pviz-chip-button:hover,
+.pviz-chip-button.active {
+  background: var(--pviz-hover);
+  color: var(--pviz-accent);
+}
+.pviz-chip-button.attention {
+  box-shadow: 0 0 0 2px #2f9e44, var(--pviz-shadow);
+}
+
+.pviz-count-badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #2f9e44;
+  color: white;
+  font-size: 0.75rem;
+  line-height: 18px;
+  text-align: center;
+}
+.pviz-count-badge.muted {
+  background: var(--pviz-muted);
+}
+
+.pviz-approval {
+  margin: 0;
+  color: var(--pviz-muted);
+  font-size: 0.8rem;
+}
+
+.pviz-cs {
+  border: 1px solid var(--pviz-border);
+  border-left-width: 4px;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.pviz-cs.status-pending,
+.pviz-cs.status-draft {
+  border-left-color: #2f9e44;
+}
+.pviz-cs.status-approved,
+.pviz-cs.status-in_progress {
+  border-left-color: #1971c2;
+}
+.pviz-cs.status-done {
+  border-left-color: var(--pviz-border);
+}
+.pviz-cs.status-rejected {
+  border-left-color: #e03131;
+  opacity: 0.75;
+}
+
+.pviz-cs-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.pviz-cs-title {
+  font-weight: 600;
+}
+.pviz-cs-meta {
+  color: var(--pviz-muted);
+  font-size: 0.75rem;
+  margin-top: 2px;
+}
+.pviz-cs-note {
+  margin: 8px 0 0;
+  line-height: 1.4;
+}
+.pviz-cs-review {
+  margin: 8px 0 0;
+  font-size: 0.8rem;
+  color: var(--pviz-muted);
+  font-style: italic;
+}
+
+.pviz-status {
+  flex: none;
+  font-size: 0.7rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--pviz-hover);
+  color: var(--pviz-muted);
+  white-space: nowrap;
+}
+.pviz-status.status-pending,
+.pviz-status.status-draft {
+  background: #ebfbee;
+  color: #2b8a3e;
+}
+.pviz-status.status-approved,
+.pviz-status.status-in_progress {
+  background: #e7f5ff;
+  color: #1864ab;
+}
+.pviz-status.status-rejected {
+  background: #fff5f5;
+  color: #c92a2a;
+}
+
+.pviz-ops {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  font-size: 0.85rem;
+}
+.pviz-ops li {
+  padding: 2px 0;
+}
+.pviz-op-sign {
+  display: inline-block;
+  width: 1em;
+  font-weight: 700;
+}
+
+.pviz-link {
+  all: unset;
+  cursor: pointer;
+  font-family: "Cascadia", ui-monospace, monospace;
+  font-size: 0.8rem;
+  color: var(--pviz-accent);
+}
+.pviz-link:hover {
+  text-decoration: underline;
+}
+
+.pviz-cs-actions {
+  margin-top: 10px;
+}
+.pviz-cs-actions textarea {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+  font-family: var(--pviz-ui-font);
+  font-size: 0.85rem;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--pviz-border);
+  background: var(--pviz-bg);
+  color: var(--pviz-fg);
+}
+.pviz-cs-actions > div {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.pviz-button {
+  all: unset;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--pviz-border);
+  color: var(--pviz-fg);
+}
+.pviz-button:hover {
+  border-color: #e03131;
+  color: #e03131;
+}
+.pviz-button.primary {
+  background: #2f9e44;
+  border-color: #2f9e44;
+  color: white;
+}
+.pviz-button.primary:hover {
+  background: #2b8a3e;
+  color: white;
+}
+.pviz-button[disabled] {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.pviz-panel details summary {
+  cursor: pointer;
+  list-style: none;
+}
+.pviz-panel details summary h3 {
+  display: inline;
+}
+
+.pviz-mark-banner {
+  all: unset;
+  cursor: pointer;
+  display: block;
+  margin-top: 12px;
+  padding: 8px 10px;
+  border: 1px dashed;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+.pviz-mark-title {
+  color: var(--pviz-muted);
+  font-size: 0.8rem;
+}
+.pviz-panel details summary::before {
+  content: "▸ ";
+  color: var(--pviz-muted);
+}
+.pviz-panel details[open] summary::before {
+  content: "▾ ";
+}

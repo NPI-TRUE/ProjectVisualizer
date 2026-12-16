@@ -6,6 +6,7 @@ import {
   MainMenu,
   WelcomeScreen,
   restoreElements,
+  viewportCoordsToSceneCoords,
 } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type {
@@ -19,6 +20,7 @@ import "@excalidraw/excalidraw/index.css";
 import { api, connect, type ChangedPart, type Layout, type Snapshot } from "./api";
 import { buildDiagram, componentElementId, componentIdOf, isGenerated, type Box } from "./diagram";
 import { ComponentPanel } from "./ComponentPanel";
+import { ProposalsPanel } from "./ProposalsPanel";
 import { FilePreview } from "./FilePreview";
 import { Logo } from "./Logo";
 import "./styles.css";
@@ -32,6 +34,7 @@ export default function App() {
   const [project, setProject] = useState<Snapshot | null>(null);
   const [connected, setConnected] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [showProposals, setShowProposals] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -47,7 +50,9 @@ export default function App() {
   const renderSeqRef = useRef(0);
   const fittedRef = useRef(false);
   const persistTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  const handDownRef = useRef<{ x: number; y: number } | null>(null);
   const selectedRef = useRef<string | null>(null);
+  const seenPendingRef = useRef<Set<string>>(new Set());
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -59,11 +64,7 @@ export default function App() {
     async (snap: Snapshot, sketchesFromServer: boolean) => {
       if (!excalidraw) return;
       const seq = ++renderSeqRef.current;
-      const { elements: generated, boxes } = await buildDiagram(
-        snap.architecture,
-        layoutRef.current,
-        snap.config,
-      );
+      const { elements: generated, boxes } = await buildDiagram(snap.view, layoutRef.current, snap.config);
       if (seq !== renderSeqRef.current) return; // a newer render started meanwhile
 
       let sketches: ExcalidrawElement[];
@@ -118,6 +119,14 @@ export default function App() {
         const all = changed.has("all");
         projectRef.current = snap;
         setProject(snap);
+        // A new proposal waiting for approval: show it right away.
+        const pending = snap.changesets.filter((c) => c.status === "pending").map((c) => c.id);
+        if (pending.some((id) => !seenPendingRef.current.has(id))) {
+          selectedRef.current = null;
+          setSelected(null);
+          setShowProposals(true);
+        }
+        seenPendingRef.current = new Set(pending);
         if (all || changed.has("layout")) layoutRef.current = structuredClone(snap.layout);
         void render(snap, all || changed.has("sketches"));
       },
@@ -186,6 +195,7 @@ export default function App() {
         if (cid && cid !== selectedRef.current) {
           selectedRef.current = cid;
           setSelected(cid);
+          setShowProposals(false);
         }
       }
 
@@ -205,6 +215,39 @@ export default function App() {
         captureUpdate: CaptureUpdateAction.NEVER,
       });
       excalidraw.scrollToContent(el, { animate: true });
+    },
+    [excalidraw],
+  );
+
+  // With the hand tool Excalidraw only pans: a click (no drag) on a box still
+  // opens its details, without switching back to the selection tool.
+  const onPointerDownCapture = useCallback(
+    (e: React.PointerEvent) => {
+      const isHand = excalidraw?.getAppState().activeTool.type === "hand";
+      handDownRef.current =
+        isHand && e.button === 0 && e.target instanceof HTMLCanvasElement
+          ? { x: e.clientX, y: e.clientY }
+          : null;
+    },
+    [excalidraw],
+  );
+
+  const onPointerUpCapture = useCallback(
+    (e: React.PointerEvent) => {
+      const down = handDownRef.current;
+      handDownRef.current = null;
+      if (!down || !excalidraw || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
+      const { x, y } = viewportCoordsToSceneCoords(e, excalidraw.getAppState());
+      const hit = excalidraw
+        .getSceneElements()
+        .filter((el) => el.id.startsWith(componentElementId("")))
+        .findLast((el) => x >= el.x && x <= el.x + el.width && y >= el.y && y <= el.y + el.height);
+      const cid = hit && componentIdOf(hit);
+      if (cid) {
+        selectedRef.current = cid;
+        setSelected(cid);
+        setShowProposals(false);
+      }
     },
     [excalidraw],
   );
@@ -232,14 +275,35 @@ export default function App() {
     api.init().catch((e) => notify(`Inizializzazione fallita: ${e.message}`));
   }, [notify]);
 
-  const component = project?.architecture.components.find((c) => c.id === selected) ?? null;
+  const component = project?.view.architecture.components.find((c) => c.id === selected) ?? null;
+  const pendingCount = project?.changesets.filter((c) => c.status === "pending" || c.status === "draft").length ?? 0;
+  const openCount = project?.changesets.filter((c) => c.status === "approved" || c.status === "in_progress").length ?? 0;
+
+  const toggleProposals = () => {
+    selectedRef.current = null;
+    setSelected(null);
+    setShowProposals((v) => !v);
+  };
+
+  const review = async (id: string, decision: "approve" | "reject", note: string) => {
+    try {
+      await api.review(id, decision, note);
+      notify(decision === "approve" ? `${id} approvata: l'agent può procedere.` : `${id} rifiutata.`);
+    } catch (e) {
+      notify(`Errore: ${(e as Error).message}`);
+    }
+  };
   const diagnostics = project?.diagnostics ?? [];
   const errors = diagnostics.filter((d) => d.level === "error").length;
   const warnings = diagnostics.length - errors;
   const empty = project?.initialized && project.architecture.components.length === 0;
 
   return (
-    <div className={`pviz-root theme-${theme}`}>
+    <div
+      className={`pviz-root theme-${theme}`}
+      onPointerDownCapture={onPointerDownCapture}
+      onPointerUpCapture={onPointerUpCapture}
+    >
       <Excalidraw
         excalidrawAPI={setExcalidraw}
         onChange={onChange}
@@ -250,9 +314,22 @@ export default function App() {
         }}
         renderTopRightUI={() =>
           project ? (
-            <div className="pviz-project-chip" title={project.root}>
-              <span className={`pviz-dot ${connected ? "on" : "off"}`} />
-              {project.name}
+            <div className="pviz-top-right">
+              {project.initialized && (
+                <button
+                  className={`pviz-chip-button ${pendingCount ? "attention" : ""} ${showProposals ? "active" : ""}`}
+                  onClick={toggleProposals}
+                  title="Proposte di modifica"
+                >
+                  Proposte
+                  {pendingCount > 0 && <span className="pviz-count-badge">{pendingCount}</span>}
+                  {!pendingCount && openCount > 0 && <span className="pviz-count-badge muted">{openCount}</span>}
+                </button>
+              )}
+              <div className="pviz-project-chip" title={project.root}>
+                <span className={`pviz-dot ${connected ? "on" : "off"}`} />
+                {project.name}
+              </div>
             </div>
           ) : null
         }
@@ -359,8 +436,21 @@ export default function App() {
         </div>
       )}
 
-      {component && project && (
+      {showProposals && project && (
+        <ProposalsPanel
+          project={project}
+          onClose={() => setShowProposals(false)}
+          onSelectComponent={(id) => {
+            setShowProposals(false);
+            selectComponent(id);
+          }}
+          onReview={review}
+        />
+      )}
+
+      {!showProposals && component && project && (
         <ComponentPanel
+          onShowProposals={toggleProposals}
           component={component}
           project={project}
           onClose={closePanel}

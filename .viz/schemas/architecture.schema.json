@@ -6,24 +6,24 @@
   "properties": {
     "components": {
       "type": "array",
-      "default": [],
       "items": {
         "$ref": "#/$defs/Component"
-      }
+      },
+      "default": []
     },
     "edges": {
       "type": "array",
-      "default": [],
       "items": {
         "$ref": "#/$defs/Edge"
-      }
+      },
+      "default": []
     },
     "groups": {
       "type": "array",
-      "default": [],
       "items": {
         "$ref": "#/$defs/Group"
-      }
+      },
+      "default": []
     }
   },
   "$defs": {
@@ -31,6 +31,31 @@
       "description": "A box in the diagram.",
       "type": "object",
       "properties": {
+        "id": {
+          "description": "Stable identifier (snake_case recommended). Referenced by edges and changesets.",
+          "type": "string"
+        },
+        "label": {
+          "description": "Text shown in the box. Defaults to the id.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "description": "Free-form category: module, dataset, model, experiment, service, ...",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "group": {
+          "description": "Id of the group this component visually belongs to.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "description": {
           "type": [
             "string",
@@ -44,26 +69,8 @@
             "$ref": "#/$defs/FileRef"
           }
         },
-        "group": {
-          "description": "Id of the group this component visually belongs to.",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "id": {
-          "description": "Stable identifier (snake_case recommended). Referenced by edges and changesets.",
-          "type": "string"
-        },
-        "kind": {
-          "description": "Free-form category: module, dataset, model, experiment, service, ...",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "label": {
-          "description": "Text shown in the box. Defaults to the id.",
+        "runs": {
+          "description": "Glob matching the runs of this experiment (for `kind: experiment`).",
           "type": [
             "string",
             "null"
@@ -82,39 +89,10 @@
             "string",
             "null"
           ]
-        },
-        "runs": {
-          "description": "Glob matching the runs of this experiment (for `kind: experiment`).",
-          "type": [
-            "string",
-            "null"
-          ]
         }
       },
       "required": [
         "id"
-      ]
-    },
-    "Edge": {
-      "description": "An arrow between two components.",
-      "type": "object",
-      "properties": {
-        "from": {
-          "type": "string"
-        },
-        "label": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "to": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "from",
-        "to"
       ]
     },
     "FileRef": {
@@ -140,6 +118,28 @@
             "path"
           ]
         }
+      ]
+    },
+    "Edge": {
+      "description": "An arrow between two components.",
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "from",
+        "to"
       ]
     },
     "Group": {

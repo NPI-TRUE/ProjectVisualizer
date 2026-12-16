@@ -9,13 +9,43 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import ELK from "elkjs/lib/elk.bundled.js";
 import type { ElkNode } from "elkjs/lib/elk-api";
 
-import type { Architecture, Component, Config, Layout, Shape } from "./api";
+import { edgeKey } from "./api";
+import type { Architecture, ChangesetStatus, Component, Config, Layout, Mark, Overlay, Shape } from "./api";
 
 export const PREFIX = "pviz:";
 export const componentElementId = (id: string) => `pviz:c:${id}`;
 const edgeElementId = (i: number) => `pviz:e:${i}`;
 const groupElementId = (id: string) => `pviz:g:${id}`;
 const groupLabelId = (id: string) => `pviz:gl:${id}`;
+const badgeId = (id: string) => `pviz:b:${id}`;
+
+/** Look of the elements touched by an open changeset. */
+export const MARK_STYLE = {
+  added: { color: "#2f9e44", symbol: "+", label: "nuovo" },
+  modified: { color: "#e8590c", symbol: "~", label: "modificato" },
+  removed: { color: "#e03131", symbol: "−", label: "da rimuovere" },
+} as const;
+
+export const STATUS_LABEL: Record<ChangesetStatus, string> = {
+  draft: "bozza",
+  pending: "in attesa",
+  approved: "approvata",
+  in_progress: "in corso",
+  done: "completata",
+  rejected: "rifiutata",
+};
+
+/** Stroke and opacity of a marked element (proposals are dashed until implemented). */
+function markStroke(mark: Mark | undefined) {
+  if (!mark) return {};
+  const color = MARK_STYLE[mark.state].color;
+  return {
+    strokeColor: color,
+    strokeWidth: 2,
+    strokeStyle: mark.status === "in_progress" && mark.state !== "removed" ? ("solid" as const) : ("dashed" as const),
+    opacity: mark.state === "removed" ? 45 : 100,
+  };
+}
 
 /** Component id of a generated box (or of its bound label), otherwise null. */
 export function componentIdOf(el: { id: string; containerId?: string | null }): string | null {
@@ -31,7 +61,7 @@ export function isGenerated(el: { id: string; containerId?: string | null }): bo
 }
 
 const NODE_HEIGHT = 72;
-const GROUP_PAD = { top: 52, right: 32, bottom: 32, left: 32 };
+const GROUP_PAD = { top: 60, right: 32, bottom: 32, left: 32 };
 
 const PALETTE = ["#a5d8ff", "#b2f2bb", "#ffec99", "#ffc9c9", "#d0bfff", "#99e9f2", "#ffd8a8", "#eebefa"];
 const DEFAULT_KIND_COLORS: Record<string, string> = {
@@ -176,11 +206,8 @@ interface Point {
   y: number;
 }
 
-export async function buildDiagram(
-  arch: Architecture,
-  layout: Layout,
-  config: Config | null,
-): Promise<DiagramResult> {
+export async function buildDiagram(view: Overlay, layout: Layout, config: Config | null): Promise<DiagramResult> {
+  const arch = view.architecture;
   const styles: Record<string, ReturnType<typeof styleFor>> = {};
   const sizes: Record<string, { width: number; height: number }> = {};
   const seen = new Set<string>();
@@ -207,6 +234,7 @@ export async function buildDiagram(
   for (const g of arch.groups) {
     const members = components.filter((c) => c.group === g.id).map((c) => boxes[c.id]);
     if (!members.length) continue;
+    const gm = markStroke(view.groups[g.id]);
     const x = Math.min(...members.map((b) => b.x)) - GROUP_PAD.left;
     const y = Math.min(...members.map((b) => b.y)) - GROUP_PAD.top;
     const right = Math.max(...members.map((b) => b.x + b.width)) + GROUP_PAD.right;
@@ -221,10 +249,11 @@ export async function buildDiagram(
         height: bottom - y,
         strokeColor: "#868e96",
         backgroundColor: "transparent",
-        strokeStyle: "dashed",
         roughness: 1,
         roundness: { type: 3 },
         locked: true,
+        ...gm,
+        strokeStyle: "dashed",
         customData: { pviz: { type: "group", id: g.id } },
       },
       {
@@ -234,7 +263,8 @@ export async function buildDiagram(
         y: y + 12,
         text: g.label ?? g.id,
         fontSize: 18,
-        strokeColor: "#495057",
+        strokeColor: gm.strokeColor ?? "#495057",
+        opacity: gm.opacity,
         locked: true,
         customData: { pviz: { type: "group-label", id: g.id } },
       },
@@ -244,6 +274,7 @@ export async function buildDiagram(
   for (const c of components) {
     const b = boxes[c.id];
     const { color, shape } = styles[c.id];
+    const mark = view.components[c.id];
     skeletons.push({
       type: shape,
       id: componentElementId(c.id),
@@ -253,9 +284,24 @@ export async function buildDiagram(
       strokeColor: "#1e1e1e",
       roughness: 1,
       roundness: shape === "rectangle" ? { type: 3 } : null,
-      label: { text: c.label ?? c.id, fontSize: 20 },
+      ...markStroke(mark),
+      label: { text: c.label ?? c.id, fontSize: 20, opacity: mark?.state === "removed" ? 45 : 100 },
       customData: { pviz: { type: "component", id: c.id } },
     });
+    if (mark) {
+      const st = MARK_STYLE[mark.state];
+      skeletons.push({
+        type: "text",
+        id: badgeId(c.id),
+        x: b.x,
+        y: b.y - 22,
+        text: `${st.symbol} ${st.label} · ${mark.changeset} · ${STATUS_LABEL[mark.status]}`,
+        fontSize: 13,
+        strokeColor: st.color,
+        locked: true,
+        customData: { pviz: { type: "badge", id: c.id } },
+      });
+    }
   }
 
   arch.edges.forEach((e, i) => {
@@ -286,9 +332,12 @@ export async function buildDiagram(
       strokeColor: "#1e1e1e",
       roughness: 1,
       roundness: route && route.length > 2 ? { type: 2 } : null,
+      ...markStroke(view.edges[edgeKey(e.from, e.to)]),
       start: { id: componentElementId(e.from) },
       end: { id: componentElementId(e.to) },
-      label: e.label ? { text: e.label, fontSize: 16 } : undefined,
+      label: e.label
+        ? { text: e.label, fontSize: 16, strokeColor: markStroke(view.edges[edgeKey(e.from, e.to)]).strokeColor }
+        : undefined,
       customData: { pviz: { type: "edge", from: e.from, to: e.to } },
     });
   });

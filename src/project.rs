@@ -8,6 +8,7 @@ use anyhow::{Context, Result};
 use globset::GlobBuilder;
 use serde::Serialize;
 
+use crate::changeset::{self, Changeset, MarkState, Overlay, Status};
 use crate::model::{ApprovalMode, Architecture, Config, Layout};
 
 pub const VIZ_DIR: &str = ".viz";
@@ -173,6 +174,38 @@ pub fn init(root: &Path, opts: &InitOptions) -> Result<Vec<String>> {
     Ok(created)
 }
 
+/// Agents listed in config.yaml.
+pub fn configured_agents(root: &Path) -> Vec<String> {
+    fs::read_to_string(viz_file(root, CONFIG_FILE))
+        .ok()
+        .and_then(|t| serde_yaml::from_str::<Config>(&t).ok())
+        .map(|c| c.agents)
+        .unwrap_or_default()
+}
+
+/// Rewrites the `agents:` line of config.yaml, keeping the rest (and comments) untouched.
+pub fn set_configured_agents(root: &Path, agents: &[String]) -> Result<()> {
+    let path = viz_file(root, CONFIG_FILE);
+    let text = fs::read_to_string(&path)?;
+    let line = format!("agents: [{}]", agents.join(", "));
+    let mut found = false;
+    let mut out: Vec<String> = text
+        .lines()
+        .map(|l| {
+            if l.starts_with("agents:") {
+                found = true;
+                line.clone()
+            } else {
+                l.to_string()
+            }
+        })
+        .collect();
+    if !found {
+        out.push(line);
+    }
+    write_atomic(&path, (out.join("\n") + "\n").as_bytes())
+}
+
 pub fn empty_sketches() -> serde_json::Value {
     serde_json::json!({
         "type": "excalidraw",
@@ -217,6 +250,10 @@ pub struct Snapshot {
     /// Resolved `files` of each component, keyed by component id.
     pub files: BTreeMap<String, Vec<ResolvedFile>>,
     pub diagnostics: Vec<Diagnostic>,
+    /// All changesets, sorted by id.
+    pub changesets: Vec<Changeset>,
+    /// Architecture with the open changesets applied, plus diff marks.
+    pub view: Overlay,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -235,7 +272,7 @@ pub struct Diagnostic {
     pub message: String,
 }
 
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Level {
     Error,
@@ -284,6 +321,8 @@ impl Loader {
                 sketches: empty_sketches(),
                 files: BTreeMap::new(),
                 diagnostics,
+                changesets: Vec::new(),
+                view: Overlay::default(),
             };
         }
 
@@ -301,7 +340,30 @@ impl Loader {
             .unwrap_or_else(empty_sketches);
 
         validate(&architecture, &mut diagnostics);
-        let files = resolve_files(root, &architecture, &mut diagnostics);
+
+        let (changesets, invalid) = changeset::load_all(root);
+        for (source, e) in invalid {
+            diagnostics.push(error(&source, format!("changeset non valido: {e}")));
+        }
+        let (view, conflicts) = changeset::overlay(&architecture, &changesets);
+        for (source, e) in conflicts {
+            diagnostics.push(error(&source, e));
+        }
+        for cs in changesets.iter().filter(|c| c.status == Status::InProgress) {
+            diagnostics.push(warning(
+                &format!("{CHANGESETS_DIR}/{}.yaml", cs.id),
+                format!("'{}' è in corso: va completato con complete_changeset", cs.title),
+            ));
+        }
+
+        // Files of proposed components may not exist yet: no broken-link warnings for them.
+        let proposed: HashSet<&str> = view
+            .components
+            .iter()
+            .filter(|(_, m)| m.state != MarkState::Removed)
+            .map(|(id, _)| id.as_str())
+            .collect();
+        let files = resolve_files(root, &view.architecture, &proposed, &mut diagnostics);
 
         Snapshot {
             initialized,
@@ -316,6 +378,8 @@ impl Loader {
             sketches,
             files,
             diagnostics,
+            changesets,
+            view,
         }
     }
 }
@@ -433,6 +497,7 @@ fn index_files(root: &Path) -> Vec<String> {
 fn resolve_files(
     root: &Path,
     arch: &Architecture,
+    skip_warnings: &HashSet<&str>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> BTreeMap<String, Vec<ResolvedFile>> {
     let mut index: Option<Vec<String>> = None;
@@ -473,7 +538,7 @@ fn resolve_files(
                     Vec::new()
                 }
             };
-            if matches.is_empty() {
+            if matches.is_empty() && !skip_warnings.contains(c.id.as_str()) {
                 diagnostics.push(warning(
                     ARCHITECTURE_FILE,
                     format!(

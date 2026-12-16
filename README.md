@@ -28,7 +28,9 @@ pviz                                   # avvia la UI e apre il browser
 | Comando | Cosa fa |
 |---|---|
 | `pviz` / `pviz serve` | Avvia la UI per la repo corrente (porta 4747 o la prima libera). Opzioni: `--port`, `--no-open`, `--root` |
-| `pviz init` | Crea `.viz/` con i file di default. Opzioni: `--name`, `--agents`, `--approval always\|optional\|never` |
+| `pviz init` | Crea `.viz/` e configura gli agent. Opzioni: `--name`, `--agents claude-code,codex,antigravity`, `--approval always\|optional\|never`. Si può rilanciare: aggiorna solo le parti di pviz |
+| `pviz mcp` | Server MCP su stdio: lo lancia l'agent, non tu |
+| `pviz check` | Verifica la coerenza dello schema (errori, collegamenti rotti, proposte rimaste in corso). `--hook` per l'hook Stop di Claude Code |
 | `pviz schema [--out DIR]` | JSON Schema dei file di `.viz/` |
 
 `pviz` trova la radice risalendo dalla cartella corrente fino a `.viz/` o `.git`.
@@ -42,7 +44,7 @@ Se un'istanza è già attiva per quella repo, apre quella invece di avviarne un'
 | `architecture.yaml` | agent / utente | componenti, collegamenti, gruppi, file collegati |
 | `layout.json` | UI | posizioni dei riquadri spostati a mano |
 | `sketches.excalidraw` | UI | disegni liberi sopra al diagramma |
-| `changesets/` | agent / UI | proposte di modifica (fase 2) |
+| `changesets/` | agent / UI | proposte di modifica (`cs-NNNN.yaml`) |
 | `schemas/` | pviz | JSON Schema, usati dagli editor per validazione e autocompletamento |
 | `.server.json` | pviz | porta dell'istanza attiva (ignorato da git) |
 
@@ -65,6 +67,38 @@ groups:
   - { id: grpo, label: GRPO loop }
 ```
 
+## Lavorare con l'agent
+
+`pviz init --agents ...` prepara tutto il necessario:
+
+| Agent | Cosa viene configurato |
+|---|---|
+| tutti | sezione pviz in `AGENTS.md` (le regole da seguire) |
+| Claude Code | `CLAUDE.md` importa `AGENTS.md`; server MCP in `.mcp.json`; hook Stop in `.claude/settings.json` che esegue `pviz check` e impedisce di chiudere il lavoro con uno schema incoerente |
+| Codex | server MCP in `.codex/config.toml` |
+| Antigravity | regole in `.agent/rules/pviz.md`; lo snippet per il server MCP (configurazione globale) viene stampato a terminale |
+
+Il flusso tipico:
+
+1. Descrivi un cambiamento all'agent ("aggiungi un reward model separato").
+2. L'agent chiama `propose_changeset`: la proposta compare **subito** nel diagramma come diff
+   (verde = nuovo, arancione = modificato, rosso sbiadito = da rimuovere) e si apre il pannello
+   **Proposte**.
+3. Approvi o rifiuti dal pannello, con un commento opzionale che l'agent riceve.
+4. L'agent implementa (la proposta passa a *in corso*: tratto pieno), poi chiama
+   `complete_changeset`: la proposta viene applicata ad `architecture.yaml` e finisce nello storico.
+
+La modalità di approvazione si sceglie in `config.yaml`:
+`always` (l'agent aspetta la tua approvazione), `optional` (procede subito, la proposta resta
+visibile), `never` (solo tracciamento).
+
+Strumenti MCP: `get_architecture`, `get_component`, `find_components_for_file`,
+`propose_changeset`, `list_changesets`, `get_changeset`, `update_changeset`,
+`wait_for_approval`, `complete_changeset`, `check_consistency`.
+
+Con `ui.autostart: true` in `config.yaml`, la UI parte da sola in background quando l'agent
+avvia `pviz mcp`.
+
 ## Nella UI
 
 - **Diagramma generato** da `architecture.yaml`, con layout automatico (ELK). Si aggiorna
@@ -76,6 +110,7 @@ groups:
 - **Disegna liberamente** con gli strumenti di Excalidraw: gli schizzi vengono salvati a parte.
 - Gli elementi generati non si modificano a mano: se ne cancelli o rinomini uno viene
   ripristinato. Per cambiarli si modifica `architecture.yaml`.
+- **Proposte** (in alto a destra): proposte da approvare, in lavorazione e storico.
 - **Avvisi** in basso: YAML non valido, collegamenti verso componenti inesistenti,
   file collegati che non esistono più.
 
@@ -97,6 +132,9 @@ Struttura:
 src/main.rs        CLI (clap)
 src/model.rs       tipi dei file di .viz/ (+ JSON Schema)
 src/project.rs     ricerca della radice, init, caricamento e validazione, risoluzione file
+src/changeset.rs   proposte: salvataggio, applicazione, overlay della diff
+src/mcp.rs         server MCP (JSON-RPC su stdio) e pviz check
+src/agents.rs      integrazione con gli agent generata da pviz init
 src/server.rs      server axum: API REST, WebSocket, file watcher, frontend incluso
 frontend/src/      React + Excalidraw (App, diagram builder, pannelli)
 ```

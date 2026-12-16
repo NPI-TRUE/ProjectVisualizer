@@ -31,6 +31,27 @@ components:
     description: axum server. REST API, WebSocket push, file watcher on .viz/, embedded frontend.
     files: [src/server.rs, build.rs]
 
+  - id: changeset
+    label: Changesets
+    kind: module
+    group: backend
+    description: Proposals (cs-NNNN.yaml) — storage, validation, diff overlay for the UI, merge into architecture.yaml.
+    files: [src/changeset.rs]
+
+  - id: mcp
+    label: MCP server
+    kind: service
+    group: backend
+    description: pviz mcp — JSON-RPC over stdio for agents (propose, wait for approval, complete, check). Also pviz check.
+    files: [src/mcp.rs]
+
+  - id: agents
+    label: Agent integration
+    kind: module
+    group: backend
+    description: pviz init --agents — AGENTS.md/CLAUDE.md instructions, MCP config, Claude Code Stop hook.
+    files: [src/agents.rs]
+
   - id: viz_files
     label: ".viz/ files"
     kind: data
@@ -65,6 +86,13 @@ components:
     description: Component details with linked files, file preview.
     files: [frontend/src/ComponentPanel.tsx, frontend/src/FilePreview.tsx]
 
+  - id: proposals_panel
+    label: Proposals panel
+    kind: module
+    group: frontend
+    description: List of changesets with approve / reject and a comment for the agent.
+    files: [frontend/src/ProposalsPanel.tsx]
+
 edges:
   - { from: cli, to: project, label: init }
   - { from: cli, to: server, label: serve }
@@ -75,6 +103,12 @@ edges:
   - { from: ws_client, to: canvas }
   - { from: canvas, to: diagram }
   - { from: canvas, to: panels }
+  - { from: canvas, to: proposals_panel }
+  - { from: cli, to: mcp, label: mcp / check }
+  - { from: cli, to: agents, label: init }
+  - { from: mcp, to: changeset, label: propose / complete }
+  - { from: project, to: changeset, label: overlay }
+  - { from: server, to: changeset, label: review }
 
 groups:
   - { id: backend, label: Backend (Rust) }
