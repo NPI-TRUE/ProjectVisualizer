@@ -119,19 +119,19 @@ pub fn integrate(root: &Path, agents: &[String], project_mcp: bool) -> Result<Ve
         );
     }
 
-    if has("antigravity") {
-        let path = root.join(".agent/rules/pviz.md");
-        write_atomic(&path, format!("{INSTRUCTIONS}\n").as_bytes())?;
-        out.push(".agent/rules/pviz.md: regole pviz per Antigravity".into());
-    }
+    // Antigravity reads AGENTS.md natively: no separate rules file needed.
     if has("antigravity") && project_mcp {
-        // Antigravity's MCP config is global: pass the root explicitly.
-        let snippet = json!({ "pviz": { "command": "pviz", "args": ["mcp", "--root", root.display().to_string()] } });
-        out.push(format!(
-            "Antigravity: aggiungi il server MCP dalla UI (Manage MCP servers → View raw config), \
-             dentro \"mcpServers\": {}",
-            &snippet.to_string()[1..snippet.to_string().len() - 1]
-        ));
+        // Its MCP configuration only exists at user level.
+        let registered = home()
+            .map(|h| antigravity_mcp_config(&h))
+            .and_then(|p| fs::read_to_string(p).ok())
+            .is_some_and(|t| t.contains("\"pviz\""));
+        out.push(if registered {
+            "Antigravity: legge AGENTS.md; server MCP pviz già registrato a livello utente".into()
+        } else {
+            "Antigravity: legge AGENTS.md; per il server MCP esegui una volta `pviz setup --agents antigravity`"
+                .into()
+        });
     }
     Ok(out)
 }
@@ -177,6 +177,20 @@ fn in_path(bin: &str) -> bool {
         .unwrap_or(false)
 }
 
+const LEGACY_ANTIGRAVITY_MCP: &str = ".gemini/antigravity/mcp_config.json";
+
+/// MCP config of Antigravity: `~/.gemini/config/` is the current global customization
+/// root; `~/.gemini/antigravity/` is the location used before the migration.
+fn antigravity_mcp_config(home: &Path) -> std::path::PathBuf {
+    let current = home.join(".gemini/config");
+    let legacy = home.join(LEGACY_ANTIGRAVITY_MCP);
+    if current.is_dir() || !legacy.is_file() {
+        current.join("mcp_config.json")
+    } else {
+        legacy
+    }
+}
+
 /// Agents that look installed on this machine.
 pub fn installed_agents() -> Vec<String> {
     let home = home().unwrap_or_default();
@@ -187,7 +201,10 @@ pub fn installed_agents() -> Vec<String> {
     if in_path("codex") || home.join(".codex").is_dir() {
         out.push("codex".to_string());
     }
-    if home.join(".gemini/antigravity").is_dir() {
+    if in_path("antigravity")
+        || home.join(".gemini/config").is_dir()
+        || home.join(".gemini/antigravity").is_dir()
+    {
         out.push("antigravity".to_string());
     }
     out
@@ -238,18 +255,35 @@ pub fn setup_global(agents: &[String]) -> Result<Vec<String>> {
                 }
             }
             "antigravity" => {
-                let path = home.join(".gemini/antigravity/mcp_config.json");
-                if path.is_file() {
+                let path = antigravity_mcp_config(&home);
+                let present = fs::read_to_string(&path)
+                    .ok()
+                    .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+                    .is_some_and(|v| !v["mcpServers"]["pviz"].is_null());
+                if present {
+                    out.push(format!("Antigravity: server MCP pviz già presente in {}", path.display()));
+                } else {
                     merge_json(&path, |v| {
                         v["mcpServers"]["pviz"] = json!({ "command": "pviz", "args": ["mcp"] });
                     })?;
-                    out.push(format!("Antigravity: server MCP pviz aggiunto a {}", path.display()));
-                } else {
-                    out.push(
-                        "Antigravity: aggiungi dalla UI (Manage MCP servers → View raw config), \
-                         dentro \"mcpServers\": \"pviz\": {\"command\": \"pviz\", \"args\": [\"mcp\"]}"
-                            .into(),
-                    );
+                    out.push(format!(
+                        "Antigravity: server MCP pviz aggiunto a {} (riavvia Antigravity o ricarica \
+                         i server MCP dalla UI)",
+                        path.display()
+                    ));
+                }
+                // Older pviz versions wrote to the pre-migration location: remove only our entry.
+                let legacy = home.join(LEGACY_ANTIGRAVITY_MCP);
+                if legacy != path && legacy.is_file() {
+                    let had = fs::read_to_string(&legacy).is_ok_and(|t| t.contains("\"pviz\""));
+                    if had {
+                        merge_json(&legacy, |v| {
+                            if let Some(m) = v["mcpServers"].as_object_mut() {
+                                m.remove("pviz");
+                            }
+                        })?;
+                        out.push(format!("Antigravity: rimossa la voce pviz da {}", legacy.display()));
+                    }
                 }
             }
             other => out.push(format!("! agent sconosciuto '{other}'")),

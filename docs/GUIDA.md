@@ -89,7 +89,7 @@ groups:
 | tutti | sezione pviz in `AGENTS.md` (le regole da seguire) |
 | Claude Code | `CLAUDE.md` importa `AGENTS.md`; server MCP in `.mcp.json`; hook Stop in `.claude/settings.json` che esegue `pviz check` e impedisce di chiudere il lavoro con uno schema incoerente |
 | Codex | server MCP in `.codex/config.toml` (solo con `pviz init`: con `pviz setup` è globale) |
-| Antigravity | regole in `.agent/rules/pviz.md`; lo snippet per il server MCP (configurazione globale) viene stampato a terminale |
+| Antigravity | legge direttamente `AGENTS.md`; il server MCP è solo globale (`~/.gemini/config/mcp_config.json`) e si registra con `pviz setup --agents antigravity` |
 
 Il flusso tipico:
 
