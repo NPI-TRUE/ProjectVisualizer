@@ -114,7 +114,7 @@ pub fn init(root: &Path, opts: &InitOptions) -> Result<Vec<String>> {
              \n\
              ui:\n\
              \x20 autostart: false\n\
-             \x20 # spacing: 1.5        # distanza tra i blocchi nel layout automatico (default 1)\n\
+             \x20 # spacing: 1.5        # distance between boxes in the automatic layout (default 1)\n\
              \x20 # editor: \"code -g {{path}}:{{line}}\"\n\
              \x20 # kinds:\n\
              \x20 #   experiment: {{ color: \"#ffec99\" }}\n\
@@ -344,7 +344,7 @@ impl Loader {
 
         let (changesets, invalid) = changeset::load_all(root);
         for (source, e) in invalid {
-            diagnostics.push(error(&source, format!("changeset non valido: {e}")));
+            diagnostics.push(error(&source, format!("invalid changeset: {e}")));
         }
         let (view, conflicts) = changeset::overlay(&architecture, &changesets);
         for (source, e) in conflicts {
@@ -353,7 +353,7 @@ impl Loader {
         for cs in changesets.iter().filter(|c| c.status == Status::InProgress) {
             diagnostics.push(warning(
                 &format!("{CHANGESETS_DIR}/{}.yaml", cs.id),
-                format!("'{}' è in corso: va completato con complete_changeset", cs.title),
+                format!("'{}' is in progress: complete it with complete_changeset", cs.title),
             ));
         }
 
@@ -394,14 +394,14 @@ fn load_yaml<T: serde::de::DeserializeOwned>(
     let text = match fs::read_to_string(&path) {
         Ok(t) => t,
         Err(e) => {
-            diagnostics.push(error(name, format!("impossibile leggere il file: {e}")));
+            diagnostics.push(error(name, format!("cannot read the file: {e}")));
             return None;
         }
     };
     match serde_yaml::from_str::<T>(&text) {
         Ok(v) => Some(v),
         Err(e) => {
-            diagnostics.push(error(name, format!("YAML non valido: {e}")));
+            diagnostics.push(error(name, format!("invalid YAML: {e}")));
             None
         }
     }
@@ -417,7 +417,7 @@ fn load_json<T: serde::de::DeserializeOwned>(
     match serde_json::from_str::<T>(&text) {
         Ok(v) => Some(v),
         Err(e) => {
-            diagnostics.push(error(name, format!("JSON non valido: {e}")));
+            diagnostics.push(error(name, format!("invalid JSON: {e}")));
             None
         }
     }
@@ -445,7 +445,7 @@ fn validate(arch: &Architecture, diagnostics: &mut Vec<Diagnostic>) {
         if !ids.insert(c.id.as_str()) {
             diagnostics.push(error(
                 ARCHITECTURE_FILE,
-                format!("id di componente duplicato: '{}'", c.id),
+                format!("duplicate component id: '{}'", c.id),
             ));
         }
     }
@@ -455,7 +455,7 @@ fn validate(arch: &Architecture, diagnostics: &mut Vec<Diagnostic>) {
             && !groups.contains(g.as_str()) {
                 diagnostics.push(warning(
                     ARCHITECTURE_FILE,
-                    format!("il componente '{}' usa il gruppo inesistente '{g}'", c.id),
+                    format!("component '{}' uses the unknown group '{g}'", c.id),
                 ));
             }
     }
@@ -465,7 +465,7 @@ fn validate(arch: &Architecture, diagnostics: &mut Vec<Diagnostic>) {
                 diagnostics.push(error(
                     ARCHITECTURE_FILE,
                     format!(
-                        "il collegamento {} → {} usa il componente inesistente '{end}'",
+                        "edge {} → {} uses the unknown component '{end}'",
                         e.from, e.to
                     ),
                 ));
@@ -518,7 +518,7 @@ fn resolve_files(
                     Err(e) => {
                         diagnostics.push(error(
                             ARCHITECTURE_FILE,
-                            format!("glob non valido '{pattern}' in '{}': {e}", c.id),
+                            format!("invalid glob '{pattern}' in '{}': {e}", c.id),
                         ));
                         Vec::new()
                     }
@@ -543,7 +543,7 @@ fn resolve_files(
                 diagnostics.push(warning(
                     ARCHITECTURE_FILE,
                     format!(
-                        "collegamento rotto: '{pattern}' (componente '{}') non corrisponde a nessun file",
+                        "broken link: '{pattern}' (component '{}') matches no file",
                         c.id
                     ),
                 ));

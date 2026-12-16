@@ -1,75 +1,75 @@
 # ProjectVisualizer (`pviz`) — Design
 
-> Stato: fasi 0, 1 e 2 implementate (vedi §7). Ultimo aggiornamento: 2026-12-16
+> Status: phases 0, 1 and 2 implemented (see §7). Last updated: 2026-12-16
 
-## 1. Obiettivo
+## 1. Goal
 
-Uno strumento locale, indipendente dal progetto e dall'agent, che mostra in tempo reale
-l'**architettura** di un progetto come diagramma in stile Excalidraw, insieme ai **risultati
-degli esperimenti**, e che tiene schema e codice sincronizzati.
+A local tool, independent of the project and of the agent, that shows a project's
+**architecture** live as an Excalidraw-style diagram, together with the **results of the
+experiments**, and keeps schema and code in sync.
 
-Principi:
+Principles:
 
-1. **Lo schema viene prima del codice.** Un cambiamento (descritto in chat o disegnato sul canvas)
-   compare prima nello schema come *proposta*, poi viene implementato.
-2. **Agnostico rispetto al progetto.** Nessuna assunzione su linguaggio, framework o tipo di
-   esperimento (GRPO è solo il primo caso d'uso).
-3. **Agnostico rispetto all'agent.** Funziona con Claude Code, Codex, Antigravity (e qualsiasi
-   agent che supporti MCP). Le integrazioni specifiche sono solo un rinforzo opzionale.
-4. **I file sono la fonte di verità.** Tutto lo stato vive in `.viz/` dentro al repo, è testuale,
-   versionabile con git e leggibile/modificabile da agent e umani.
+1. **The schema comes before the code.** A change (described in chat or drawn on the canvas)
+   first appears in the schema as a *proposal*, then gets implemented.
+2. **Project-agnostic.** No assumptions about language, framework or type of experiment
+   (GRPO is just the first use case).
+3. **Agent-agnostic.** Works with Claude Code, Codex, Antigravity (and any agent that supports
+   MCP). Agent-specific integrations are only an optional reinforcement.
+4. **Files are the source of truth.** All state lives in `.viz/` inside the repo; it is plain
+   text, versionable with git and readable/editable by agents and humans.
 
-## 2. Architettura generale
+## 2. Overall architecture
 
 ```
-┌──────────────────────────── pviz (singolo binario Rust) ───────────────────────────┐
+┌──────────────────────────── pviz (single Rust binary) ─────────────────────────────┐
 │                                                                                    │
-│  pviz serve ──► HTTP (axum) ── frontend embedded (React + Excalidraw)              │
-│       │         WebSocket ───► push aggiornamenti al browser                       │
+│  pviz serve ──► HTTP (axum) ── embedded frontend (React + Excalidraw)              │
+│       │         WebSocket ───► pushes updates to the browser                       │
 │       │                                                                            │
-│       └──► file watcher (notify) su .viz/, file sorgente, cartelle dei run         │
+│       └──► file watcher (notify) on .viz/, source files, run folders               │
 │                                                                                    │
-│  pviz mcp   ──► server MCP (stdio, crate rmcp) lanciato dall'agent                 │
-│  pviz check ──► verifica coerenza schema ↔ codice (CLI, usabile da hook/CI)        │
-│  pviz init  ──► crea .viz/ e configura gli agent scelti                            │
+│  pviz mcp   ──► MCP server (stdio) launched by the agent                           │
+│  pviz check ──► checks schema ↔ code consistency (CLI, usable from hooks/CI)       │
+│  pviz init  ──► creates .viz/ and configures the chosen agents                     │
 └────────────────────────────────────────────────────────────────────────────────────┘
                  ▲                                     ▲
-                 │ legge/scrive                         │ legge/scrive
+                 │ reads/writes                        │ reads/writes
                  ▼                                     ▼
-            .viz/*.yaml  ◄──────── fonte di verità ────────►  agent (via MCP)
+            .viz/*.yaml  ◄──────── source of truth ────────►  agent (via MCP)
 ```
 
-- `pviz mcp` e `pviz serve` **non comunicano direttamente**: entrambi leggono/scrivono i file in
-  `.viz/` (scritture atomiche: file temporaneo + rename). Il watcher del server rileva le modifiche
-  e aggiorna la UI. Questo evita IPC e funziona anche se la UI non è aperta.
-- **Un'istanza per repo**: `pviz serve` si lancia nella root del repo, sceglie una porta libera
-  e la scrive in `.viz/.server.json` (ignorato da git), così `pviz open` e l'agent sanno a quale
-  URL si trova la UI. Più repo = più istanze indipendenti.
-- Il frontend viene compilato e incluso nel binario (`rust-embed`): un solo eseguibile da installare.
-- Packaging desktop opzionale in futuro con **Tauri**, senza riscrivere il frontend.
+- `pviz mcp` and `pviz serve` **do not talk to each other directly**: both read/write the files
+  in `.viz/` (atomic writes: temporary file + rename). The server's watcher detects the changes
+  and updates the UI. This avoids IPC and works even when the UI is not open.
+- **One instance per repo**: `pviz serve` is launched in the repo root, picks a free port and
+  writes it to `.viz/.server.json` (ignored by git), so that `pviz` and the agent know at which
+  URL the UI lives. More repos = more independent instances.
+- The frontend is built and embedded in the binary (`rust-embed`): a single executable to install.
+- Optional desktop packaging in the future with **Tauri**, without rewriting the frontend.
 
 ### Stack
 
-| Parte | Tecnologia |
+| Part | Technology |
 |---|---|
-| Backend / CLI | Rust, `axum`, `tokio`, `notify`, `serde_yaml`, `rmcp`, `clap`, `rust-embed` |
-| Analisi codice (simboli) | `tree-sitter` (per risolvere `symbol` → righe) |
+| Backend / CLI | Rust, `axum`, `tokio`, `notify`, `serde_yaml`, `clap`, `rust-embed` |
+| Code analysis (symbols) | `tree-sitter` (to resolve `symbol` → lines) |
 | Frontend | React + TypeScript + Vite |
 | Canvas | `@excalidraw/excalidraw` (MIT) |
-| Layout automatico | `elkjs` |
-| Grafici | `uPlot` (veloce con molte migliaia di punti) |
+| Automatic layout | `elkjs` |
+| Charts | `uPlot` (fast with many thousands of points) |
 
-## 3. File in `.viz/`
+## 3. Files in `.viz/`
 
 ```
 .viz/
-├── config.yaml          # impostazioni del progetto
-├── architecture.yaml    # stato corrente (implementato) dell'architettura
-├── changesets/          # proposte di modifica (pending, approvate, completate...)
+├── config.yaml          # project settings
+├── architecture.yaml    # current (implemented) state of the architecture
+├── changesets/          # change proposals (pending, approved, done...)
 │   ├── cs-0001.yaml
 │   └── cs-0002.yaml
-├── layout.json          # posizioni dei nodi spostati a mano (gestito dalla UI)
-└── sketches.excalidraw  # disegni liberi / note dell'utente (non semantici)
+├── layout.json          # positions of nodes moved by hand (managed by the UI)
+└── sketches.excalidraw  # user's free drawings / notes (not semantic)
 ```
 
 ### 3.1 `config.yaml`
@@ -80,20 +80,20 @@ approval: always          # always | optional | never
 agents: [claude-code, codex, antigravity]
 
 check:
-  ignore:                 # file che non devono appartenere a nessun componente
+  ignore:                 # files that must not belong to any component
     - "**/__pycache__/**"
     - "*.lock"
     - ".viz/**"
     - "runs/**"
 
 runs:
-  - path: runs/           # cartella dei run
-    format: pviz-jsonl    # pviz-jsonl | csv | tensorboard (adapter)
+  - path: runs/           # folder of the runs
+    format: pviz-jsonl    # pviz-jsonl | csv | tensorboard (adapters)
 ```
 
-- `approval: always` — ogni changeset deve essere approvato nella UI prima dell'implementazione.
-- `approval: optional` — l'agent può procedere subito; la proposta resta visibile e revisionabile.
-- `approval: never` — l'agent aggiorna schema e codice direttamente (solo tracciamento).
+- `approval: always` — every changeset must be approved in the UI before it is implemented.
+- `approval: optional` — the agent may proceed right away; the proposal stays visible and reviewable.
+- `approval: never` — the agent updates schema and code directly (tracking only).
 
 ### 3.2 `architecture.yaml`
 
@@ -101,21 +101,21 @@ runs:
 components:
   - id: data_augmentation
     label: Data Augmentation
-    kind: module              # libero: module | dataset | model | experiment | service | ...
-    group: data_pipeline      # opzionale, per raggruppare visivamente
-    description: Flip, crop e color jitter sulle immagini di training
+    kind: module              # free-form: module | dataset | model | experiment | service | ...
+    group: data_pipeline      # optional, for visual grouping
+    description: Flip, crop and color jitter on the training images
     files:
       - src/data/augment.py
       - src/data/transforms/*.py
       - path: src/train.py
         symbol: build_dataloader
-    origin: cs-0003           # changeset che lo ha introdotto (tracciabilità)
+    origin: cs-0003           # changeset that introduced it (traceability)
 
   - id: grpo_baseline
     label: GRPO baseline
     kind: experiment
     files: [experiments/grpo_baseline.py, configs/grpo_baseline.yaml]
-    runs: "runs/grpo_baseline-*"   # collega i run di questo esperimento
+    runs: "runs/grpo_baseline-*"   # links the runs of this experiment
     metrics: [reward/mean, kl, loss, completion_length]
 
 edges:
@@ -128,23 +128,23 @@ groups:
     label: Data pipeline
 ```
 
-- `kind` è una stringa libera: lo stile visivo per kind è configurabile, nessun tipo è cablato.
-- `files` accetta path, glob, o `{path, symbol}`. I simboli sono preferiti ai numeri di riga
-  (che cambiano); la posizione viene risolta al volo con tree-sitter.
+- `kind` is a free-form string: the visual style per kind is configurable, no type is hard-coded.
+- `files` accepts paths, globs, or `{path, symbol}`. Symbols are preferred over line numbers
+  (which change); the position is resolved on the fly with tree-sitter.
 
-### 3.3 Changeset (`changesets/cs-NNNN.yaml`)
+### 3.3 Changesets (`changesets/cs-NNNN.yaml`)
 
-`architecture.yaml` contiene solo lo stato **implementato**. Le modifiche passano da un changeset:
+`architecture.yaml` contains only the **implemented** state. Changes go through a changeset:
 
 ```yaml
 id: cs-0004
-title: Aggiungere reward model separato
+title: Add a separate reward model
 origin: chat              # chat | canvas
-author: claude-code       # o "user"
+author: claude-code       # or "user"
 status: pending           # draft | pending | approved | in_progress | done | rejected
 created: 2026-12-16T18:30:00Z
 note: >
-  L'utente vuole separare il calcolo del reward dal loop di training.
+  The user wants to separate the reward computation from the training loop.
 operations:
   - op: add_component
     component:
@@ -156,134 +156,133 @@ operations:
     edge: { from: reward_model, to: grpo_baseline, label: rewards }
   - op: modify_component
     id: grpo_baseline
-    set: { description: "Usa il reward model esterno" }
+    set: { description: "Uses the external reward model" }
   - op: remove_edge
     edge: { from: old_reward_fn, to: grpo_baseline }
 ```
 
-Ciclo di vita:
+Lifecycle:
 
 ```
-draft ──► pending ──► approved ──► in_progress ──► done  (merge in architecture.yaml)
+draft ──► pending ──► approved ──► in_progress ──► done  (merged into architecture.yaml)
               └──────► rejected
 ```
 
-- Con `approval: optional|never` si salta da `pending` direttamente a `in_progress`.
-- A `done`, le operazioni vengono applicate ad `architecture.yaml`; il changeset resta come storico.
+- With `approval: optional|never` it jumps from `pending` straight to `in_progress`.
+- At `done`, the operations are applied to `architecture.yaml`; the changeset stays as history.
 
-### 3.4 `layout.json` e `sketches.excalidraw`
+### 3.4 `layout.json` and `sketches.excalidraw`
 
-- Il layout automatico (ELK) posiziona i nodi. Se l'utente sposta un nodo, la posizione viene
-  salvata in `layout.json` e rispettata: ELK posiziona solo i nodi nuovi.
-- `sketches.excalidraw` contiene disegni liberi e note dell'utente, sovrapposti al diagramma.
+- The automatic layout (ELK) places the nodes. If the user moves a node, its position is saved
+  in `layout.json` and kept: ELK only places new nodes.
+- `sketches.excalidraw` contains the user's free drawings and notes, overlaid on the diagram.
 
-## 4. Visualizzazione
+## 4. Visualization
 
-Il diagramma semantico viene convertito in elementi Excalidraw (rettangoli + frecce collegate,
-stile a mano). Ogni elemento porta `customData.pvizId` per il collegamento al modello.
+The semantic diagram is converted into Excalidraw elements (rectangles + bound arrows,
+hand-drawn style). Each element carries `customData.pviz` to link it to the model.
 
-Diff visiva dei changeset aperti:
+Visual diff of open changesets:
 
-| Stato | Resa |
+| State | Rendering |
 |---|---|
-| Implementato | tratto solido, colore normale |
-| Aggiunto (proposto) | 🟢 verde, tratteggiato |
-| Modificato (proposto) | 🟡 giallo, bordo evidenziato |
-| Rimosso (proposto) | 🔴 rosso, barrato / opaco |
-| In implementazione | animazione leggera / badge |
-| Attività live | riquadro illuminato quando l'agent modifica uno dei suoi file |
+| Implemented | solid stroke, normal color |
+| Added (proposed) | 🟢 green, dashed |
+| Modified (proposed) | 🟠 orange, highlighted border |
+| Removed (proposed) | 🔴 red, faded |
+| Being implemented | solid stroke / badge |
+| Live activity | box lights up when the agent edits one of its files |
 
-### Interfaccia
+### Interface
 
-- **Homepage** in stile Excalidraw (componente `WelcomeScreen`), relativa al repo corrente:
-  nome progetto, proposte in sospeso, ultimi run, avvisi di coerenza, aiuto/scorciatoie.
-  Se `.viz/` non esiste: pulsante "Inizializza progetto".
-- **Canvas** al centro, toolbar Excalidraw in alto.
-- **Menu a sinistra**: progetti, export, impostazioni (modalità approvazione, agent).
-- **Sidebar destra** (al click su un riquadro): descrizione, file collegati (anteprima + "apri
-  nell'editor"), commit recenti su quei file, grafici dei run collegati, changeset che lo toccano.
-- **Pannello modifiche in sospeso**: lista changeset con *approva / rifiuta / commenta*.
-- **Avvisi di coerenza**: file orfani, link rotti (badge in basso).
-- **Vista esperimenti**: confronto metriche fra run selezionati.
+- **Homepage** in Excalidraw style (`WelcomeScreen` component), for the current repo:
+  project name, pending proposals, latest runs, consistency warnings, help/shortcuts.
+  If `.viz/` does not exist: an "Initialize project" button.
+- **Canvas** in the middle, Excalidraw toolbar on top.
+- **Left menu**: projects, export, settings (approval mode, agents).
+- **Right sidebar** (when clicking a box): description, linked files (preview + "open in
+  editor"), recent commits on those files, charts of the linked runs, changesets touching it.
+- **Pending changes panel**: list of changesets with *approve / reject / comment*.
+- **Consistency warnings**: orphan files, broken links (badge at the bottom).
+- **Experiments view**: metric comparison across selected runs.
 
-### Proposte dal canvas
+### Proposals from the canvas
 
-1. L'utente disegna (box, frecce, testo) con gli strumenti di Excalidraw.
-2. Seleziona gli elementi → "Crea proposta" + nota testuale.
-3. Il backend crea un changeset `draft` con `origin: canvas`: box con testo → `add_component`,
-   frecce collegate → `add_edge`, più la nota e gli elementi originali.
-4. Quando l'utente chiede all'agent di "implementare le proposte", l'agent le legge via MCP,
-   le rifinisce (id, kind, file) e le porta avanti nel ciclo di vita.
+1. The user draws (boxes, arrows, text) with the Excalidraw tools.
+2. Selects the elements → "Create proposal" + a text note.
+3. The backend creates a `draft` changeset with `origin: canvas`: boxes with text →
+   `add_component`, bound arrows → `add_edge`, plus the note and the original elements.
+4. When the user asks the agent to "implement the proposals", the agent reads them via MCP,
+   refines them (ids, kinds, files) and moves them forward in the lifecycle.
 
-## 5. Integrazione con gli agent
+## 5. Agent integration
 
-### 5.1 Livello universale (tutti gli agent)
+### 5.1 Universal layer (all agents)
 
-**Server MCP** (`pviz mcp`, stdio). Tool:
+**MCP server** (`pviz mcp`, stdio). Tools:
 
-| Tool | Scopo |
+| Tool | Purpose |
 |---|---|
-| `get_architecture` | schema corrente + changeset aperti |
-| `get_component(id)` | dettagli, file, run collegati |
-| `find_components_for_file(path)` | a quale riquadro appartiene un file |
-| `propose_changeset(title, note, operations)` | crea un changeset `pending` |
-| `list_changesets(status?)` / `get_changeset(id)` | lettura proposte (anche quelle dal canvas) |
-| `update_changeset(id, operations?, status?)` | rifinire o avanzare una proposta |
-| `wait_for_approval(id, timeout)` | blocca finché l'utente approva/rifiuta (con timeout) |
-| `complete_changeset(id)` | `done` + merge in `architecture.yaml` |
-| `check_consistency()` | file orfani, link rotti, changeset rimasti `in_progress` |
-| `list_runs(component?)` / `get_run_summary(id)` | risultati degli esperimenti |
+| `get_architecture` | current schema + open changesets |
+| `get_component(id)` | details, files, linked runs |
+| `find_components_for_file(path)` | which box a file belongs to |
+| `propose_changeset(title, note, operations)` | creates a `pending` changeset |
+| `list_changesets(status?)` / `get_changeset(id)` | read proposals (including those from the canvas) |
+| `update_changeset(id, operations?, status?)` | refine or advance a proposal |
+| `wait_for_approval(id, timeout)` | blocks until the user approves/rejects (with timeout) |
+| `complete_changeset(id)` | `done` + merge into `architecture.yaml` |
+| `check_consistency()` | orphan files, broken links, changesets left `in_progress` |
+| `list_runs(component?)` / `get_run_summary(id)` | experiment results |
 
-Se `wait_for_approval` va in timeout, l'agent si ferma e chiede all'utente di approvare nella UI.
+If `wait_for_approval` times out, the agent stops and asks the user to approve in the UI.
 
-**File di istruzioni**: `pviz init` aggiunge una sezione (tra marcatori, per aggiornarla senza
-toccare il resto) ad `AGENTS.md`, letto da Codex e Antigravity. Per Claude Code, `CLAUDE.md`
-importa `@AGENTS.md`. Contenuto: "prima di modificare il codice proponi il changeset; dichiara i
-file di ogni componente; a fine lavoro esegui `check_consistency`".
+**Instruction files**: `pviz init` adds a section (between markers, so it can be updated without
+touching the rest) to `AGENTS.md`, read by Codex and Antigravity. For Claude Code, `CLAUDE.md`
+imports `@AGENTS.md`. Content: "propose the changeset before changing the code; declare the
+files of every component; run `check_consistency` at the end".
 
-**`pviz check`**: CLI che esce con errore se ci sono incoerenze. Usabile da qualsiasi agent,
-da pre-commit o da CI.
+**`pviz check`**: a CLI that exits with an error when there are inconsistencies. Usable by any
+agent, from pre-commit or from CI.
 
-**Watcher del server**: vede le modifiche ai file indipendentemente da quale agent le faccia →
-attività live e avvisi di coerenza sempre aggiornati nella UI.
+**Server watcher**: sees file changes regardless of which agent makes them → live activity and
+consistency warnings always up to date in the UI.
 
-### 5.2 Rinforzi specifici (opzionali)
+### 5.2 Agent-specific reinforcements (optional)
 
-- **Claude Code**: hook in `.claude/settings.json`
-  - `PostToolUse` su `Edit|Write` → `pviz check --file <path>` (segnala subito file orfani)
-  - `Stop` → `pviz check` (impedisce di chiudere il lavoro con schema incoerente)
-- **Codex / Antigravity**: configurazione MCP generata da `pviz init`; rinforzo tramite
-  istruzioni + `pviz check` (e hook equivalenti se/quando disponibili).
+- **Claude Code**: hooks in `.claude/settings.json`
+  - `PostToolUse` on `Edit|Write` → `pviz check --file <path>` (flags orphan files right away)
+  - `Stop` → `pviz check` (prevents finishing the work with an inconsistent schema)
+- **Codex / Antigravity**: MCP configuration generated by `pviz init`/`pviz setup`; reinforced
+  through instructions + `pviz check` (and equivalent hooks if/when available).
 
-`pviz init --agents claude-code,codex,antigravity` genera tutto quanto sopra per gli agent scelti.
+`pviz init --agents claude-code,codex,antigravity` generates all of the above for the chosen agents.
 
-## 6. Risultati degli esperimenti
+## 6. Experiment results
 
-Indipendenti dal tipo di esperimento: un formato nativo semplice + adapter.
+Independent of the type of experiment: a simple native format + adapters.
 
-**Formato nativo `pviz-jsonl`**:
+**Native format `pviz-jsonl`**:
 
 ```
 runs/<run_id>/
 ├── meta.json        # { "experiment": "grpo_baseline", "started": "...", "config": {...}, "status": "running" }
-└── metrics.jsonl    # una riga per step: {"step": 120, "ts": 1734370000, "reward/mean": 0.42, "kl": 0.013}
+└── metrics.jsonl    # one line per step: {"step": 120, "ts": 1734370000, "reward/mean": 0.42, "kl": 0.013}
 ```
 
-- Facile da scrivere da qualsiasi linguaggio (append di una riga JSON); opzionale un piccolo
-  helper Python.
-- Il watcher legge in streaming le nuove righe → grafici live durante il training.
+- Easy to write from any language (append a JSON line); optionally a small Python helper.
+- The watcher streams the new lines → live charts during training.
 
-**Adapter W&B (prioritario)** — due modalità, configurabili in `config.yaml`:
+**W&B adapter (priority)** — two modes, configurable in `config.yaml`:
 
-1. **Locale** (`format: wandb-local`): legge la cartella `wandb/run-*/` che W&B scrive sempre
-   sulla macchina dove gira il training (anche in modalità online).
-   - `files/config.yaml`, `files/wandb-summary.json`, `files/wandb-metadata.json` → config e metriche finali
-   - `run-<id>.wandb` (log binario di record protobuf) → storia completa delle metriche,
-     letta in streaming mentre il file cresce → grafici live
-2. **Remoto** (`format: wandb-api`): interroga l'API di W&B (entity/project + API key da
-   variabile d'ambiente `WANDB_API_KEY`). Necessario quando il training gira su un'altra
-   macchina (es. cluster GPU) e la cartella `wandb/` non è disponibile in locale.
-   Polling periodico per i run in corso.
+1. **Local** (`format: wandb-local`): reads the `wandb/run-*/` folder that W&B always writes on
+   the machine where training runs (even in online mode).
+   - `files/config.yaml`, `files/wandb-summary.json`, `files/wandb-metadata.json` → config and final metrics
+   - `run-<id>.wandb` (binary log of protobuf records) → full metric history, streamed while the
+     file grows → live charts
+2. **Remote** (`format: wandb-api`): queries the W&B API (entity/project + API key from the
+   `WANDB_API_KEY` environment variable). Needed when training runs on another machine (e.g. a
+   GPU cluster) and the `wandb/` folder is not available locally. Periodic polling for running
+   runs.
 
 ```yaml
 runs:
@@ -295,48 +294,52 @@ runs:
     poll_seconds: 30
 ```
 
-Il collegamento run ↔ componente usa `runs:` (glob sul nome/gruppo/tag W&B) o il campo
-`config.pviz_experiment` se impostato nel `wandb.init(config=...)`.
+Runs are linked to components through `runs:` (glob on the W&B name/group/tag) or the
+`config.pviz_experiment` field if set in `wandb.init(config=...)`.
 
-**Altri adapter** (fasi successive): CSV, TensorBoard, MLflow.
+**Other adapters** (later phases): CSV, TensorBoard, MLflow.
 
-## 7. Fasi
+## 7. Phases
 
-| Fase | Contenuto |
+| Phase | Content |
 |---|---|
-| ✅ **0 — Fondamenta** | struttura repo, formati `.viz/` (con JSON Schema), `pviz init` |
-| ✅ **1 — Viewer** | `pviz serve`, watcher + WebSocket, rendering Excalidraw + ELK, `layout.json`, sidebar con file e "apri nell'editor", homepage |
-| ✅ **2 — Agent loop** | `pviz mcp`, changeset + diff visiva, pannello approvazioni, modalità `approval`, generazione istruzioni/MCP config/hook |
-| **3 — Coerenza e canvas** | `pviz check`, file orfani/link rotti, attività live, proposte dal canvas, simboli via tree-sitter |
-| **4 — Esperimenti** | adapter W&B (locale + API), grafici live, confronto run, `pviz-jsonl` |
-| **5 — Extra** | timeline dell'architettura da git, adapter CSV/TensorBoard, packaging Tauri |
+| ✅ **0 — Foundations** | repo structure, `.viz/` formats (with JSON Schema), `pviz init` |
+| ✅ **1 — Viewer** | `pviz serve`, watcher + WebSocket, Excalidraw + ELK rendering, `layout.json`, sidebar with files and "open in editor", homepage |
+| ✅ **2 — Agent loop** | `pviz mcp`, changesets + visual diff, approval panel, `approval` modes, generation of instructions/MCP config/hooks |
+| **3 — Consistency and canvas** | orphan files, live activity, proposals from the canvas, symbols via tree-sitter |
+| **4 — Experiments** | W&B adapter (local + API), live charts, run comparison, `pviz-jsonl` |
+| **5 — Extras** | architecture timeline from git, CSV/TensorBoard adapters, Tauri packaging |
 
-## 8. Decisioni prese
+## 8. Decisions taken
 
-- Server MCP implementato a mano (JSON-RPC 2.0 su stdio, protocolli 2024-11-05 → 2025-06-18),
-  senza dipendenze esterne. Le scritture passano dai file: la UI le vede tramite il watcher.
-- In modalità `always` l'agent non può né passare a `in_progress` né completare una proposta
-  non approvata; solo l'utente (dalla UI) può approvare o rifiutare.
-- **Inizializzazione dall'agent**: `pviz setup` registra il server MCP a livello utente; in ogni
-  repo l'utente dice "inizializza pviz" e l'agent chiama `init_project` (idempotente, rifiuta
-  cartelle che non sono repo git) e poi `set_architecture` (solo se l'architettura è vuota).
-  Nelle repo non inizializzate gli strumenti rispondono che vanno ignorati. La radice del progetto
-  è, in ordine: `--root`, le *roots* MCP comunicate dal client, la cartella corrente.
-- `pviz check` (fase 2) controlla errori, collegamenti rotti e proposte rimaste `in_progress`;
-  i file orfani arrivano con la fase 3.
+- MCP server implemented by hand (JSON-RPC 2.0 over stdio, protocols 2024-11-05 → 2025-06-18),
+  with no external dependencies. Writes go through the files: the UI sees them via the watcher.
+- In `always` mode the agent can neither move a proposal to `in_progress` nor complete it
+  before approval; only the user (from the UI) can approve or reject.
+- **Initialization from the agent**: `pviz setup` registers the MCP server at user level; in
+  each repo the user says "initialize pviz" and the agent calls `init_project` (idempotent,
+  refuses folders that are not git repos) and then `set_architecture` (only if the architecture
+  is empty). In repos that are not initialized, the tools reply that they should be ignored.
+  The project root is, in order: `--root`, the MCP *roots* sent by the client, the current folder.
+- `pviz check` (phase 2) checks errors, broken links and proposals left `in_progress`;
+  orphan files come with phase 3.
+- **Readability**: agents are asked for short labels (details go in `description`) and an
+  overview of 5–20 components; the layout reserves room for edge labels, picks the orientation
+  that fits the window, and `ui.spacing` scales all distances.
+- **Language**: everything (UI, messages, agent prompts, docs) is in English.
 
-- Nome del tool e del comando: **`pviz`**.
-- **Un'istanza per repo** (niente server centrale multi-progetto).
-- Logger prioritario: **Weights & Biases**.
-- Stile visivo: **Excalidraw** (a mano).
-- Agent supportati: Claude Code, Codex, Antigravity (via MCP + `AGENTS.md`).
-- Approvazione configurabile: `always | optional | never`.
+- Name of the tool and the command: **`pviz`**.
+- **One instance per repo** (no central multi-project server).
+- Priority logger: **Weights & Biases**.
+- Visual style: **Excalidraw** (hand-drawn).
+- Supported agents: Claude Code, Codex, Antigravity (via MCP + `AGENTS.md`).
+- Configurable approval: `always | optional | never`.
 
-- Training su **cluster**, risultati scaricati in locale → si parte dall'adapter
-  **`wandb-local`** (legge i run scaricati); l'adapter **`wandb-api`** viene dopo, per
-  monitorare dal vivo i run ancora in corso sul cluster.
+- Training runs on a **cluster**, results are downloaded locally → start with the
+  **`wandb-local`** adapter (reads the downloaded runs); the **`wandb-api`** adapter comes
+  later, to monitor runs still in progress on the cluster live.
 
-## 9. Domande aperte
+## 9. Open questions
 
-- Come vengono scaricati i risultati dal cluster (rsync della cartella `wandb/`, `wandb` CLI,
-  export CSV dal sito)? Determina il formato esatto che l'adapter locale deve leggere.
+- How are results downloaded from the cluster (rsync of the `wandb/` folder, `wandb` CLI, CSV
+  export from the website)? This determines the exact format the local adapter must read.

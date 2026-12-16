@@ -1,9 +1,9 @@
-# pviz — note per gli agent
+# pviz — notes for agents
 
-- Il design e le fasi sono in `DESIGN.md`; l'uso in `docs/GUIDA.md`.
-- **Dogfooding**: l'architettura di pviz è descritta in `.viz/architecture.yaml`. Quando aggiungi,
-  rimuovi o rinomini moduli/file, aggiorna anche quel file (componenti, `files`, `edges`).
-- Backend Rust in `src/`, frontend React + Excalidraw in `frontend/src/`.
-- Verifiche: `cargo build` (compila anche il frontend via `build.rs`) e `cd frontend && npx tsc -b`.
-  Usa `PVIZ_SKIP_FRONTEND=1` per compilare solo il Rust.
-- I testi della UI e dei messaggi per l'utente sono in italiano; codice e commenti in inglese.
+- The design and the phases are in `DESIGN.md`; usage is in `docs/GUIDE.md`.
+- **Dogfooding**: pviz's architecture is described in `.viz/architecture.yaml`. When you add,
+  remove or rename modules/files, update that file too (components, `files`, `edges`).
+- Rust backend in `src/`, React + Excalidraw frontend in `frontend/src/`.
+- Checks: `cargo build` (also builds the frontend via `build.rs`) and `cd frontend && npx tsc -b`.
+  Use `PVIZ_SKIP_FRONTEND=1` to build only the Rust code.
+- Everything is in English: UI text, user-facing messages, agent prompts, docs, code and comments.

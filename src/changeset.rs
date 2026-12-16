@@ -234,8 +234,8 @@ pub fn load_all(root: &Path) -> (Vec<Changeset>, Vec<(String, String)>) {
 
 pub fn load(root: &Path, id: &str) -> Result<Changeset> {
     let p = path(root, id);
-    let text = fs::read_to_string(&p).with_context(|| format!("changeset '{id}' non trovato"))?;
-    serde_yaml::from_str(&text).with_context(|| format!("{id}.yaml non valido"))
+    let text = fs::read_to_string(&p).with_context(|| format!("changeset '{id}' not found"))?;
+    serde_yaml::from_str(&text).with_context(|| format!("invalid {id}.yaml"))
 }
 
 pub fn save(root: &Path, cs: &Changeset) -> Result<()> {
@@ -267,7 +267,7 @@ pub fn apply(arch: &Architecture, ops: &[Operation], origin: &str) -> Result<Arc
         match op {
             Operation::AddComponent { component } => {
                 if has(&a, &component.id) {
-                    errors.push(format!("il componente '{}' esiste già", component.id));
+                    errors.push(format!("component '{}' already exists", component.id));
                 } else {
                     let mut c = component.clone();
                     c.origin.get_or_insert_with(|| origin.to_string());
@@ -277,7 +277,7 @@ pub fn apply(arch: &Architecture, ops: &[Operation], origin: &str) -> Result<Arc
             Operation::ModifyComponent { id, set } => {
                 match a.components.iter_mut().find(|c| &c.id == id) {
                     Some(c) => set.apply(c),
-                    None => errors.push(format!("modify: il componente '{id}' non esiste")),
+                    None => errors.push(format!("modify: component '{id}' does not exist")),
                 }
             }
             Operation::RemoveComponent { id } => {
@@ -285,14 +285,14 @@ pub fn apply(arch: &Architecture, ops: &[Operation], origin: &str) -> Result<Arc
                     a.components.retain(|c| &c.id != id);
                     a.edges.retain(|e| &e.from != id && &e.to != id);
                 } else {
-                    errors.push(format!("remove: il componente '{id}' non esiste"));
+                    errors.push(format!("remove: component '{id}' does not exist"));
                 }
             }
             Operation::AddEdge { edge } => {
                 for end in [&edge.from, &edge.to] {
                     if !has(&a, end) {
                         errors.push(format!(
-                            "add_edge {} → {}: il componente '{end}' non esiste",
+                            "add_edge {} → {}: component '{end}' does not exist",
                             edge.from, edge.to
                         ));
                     }
@@ -302,7 +302,7 @@ pub fn apply(arch: &Architecture, ops: &[Operation], origin: &str) -> Result<Arc
                     .any(|e| e.from == edge.from && e.to == edge.to && e.label == edge.label)
                 {
                     errors.push(format!(
-                        "il collegamento {} → {} esiste già",
+                        "edge {} → {} already exists",
                         edge.from, edge.to
                     ));
                 } else {
@@ -314,14 +314,14 @@ pub fn apply(arch: &Architecture, ops: &[Operation], origin: &str) -> Result<Arc
                 a.edges.retain(|e| !(e.from == edge.from && e.to == edge.to));
                 if a.edges.len() == before {
                     errors.push(format!(
-                        "remove_edge: nessun collegamento {} → {}",
+                        "remove_edge: no edge {} → {}",
                         edge.from, edge.to
                     ));
                 }
             }
             Operation::AddGroup { group } => {
                 if a.groups.iter().any(|g| g.id == group.id) {
-                    errors.push(format!("il gruppo '{}' esiste già", group.id));
+                    errors.push(format!("group '{}' already exists", group.id));
                 } else {
                     a.groups.push(group.clone());
                 }
@@ -335,7 +335,7 @@ pub fn apply(arch: &Architecture, ops: &[Operation], origin: &str) -> Result<Arc
                         }
                     }
                 } else {
-                    errors.push(format!("remove_group: il gruppo '{id}' non esiste"));
+                    errors.push(format!("remove_group: group '{id}' does not exist"));
                 }
             }
         }
@@ -392,7 +392,7 @@ pub fn overlay(arch: &Architecture, changesets: &[Changeset]) -> (Overlay, Vec<(
             match op {
                 Operation::AddComponent { component } => {
                     if a.components.iter().any(|c| c.id == component.id) {
-                        problems.push((source.clone(), format!("il componente '{}' esiste già", component.id)));
+                        problems.push((source.clone(), format!("component '{}' already exists", component.id)));
                     } else {
                         a.components.push(component.clone());
                         o.components.insert(component.id.clone(), mark(MarkState::Added, vec![]));
@@ -410,7 +410,7 @@ pub fn overlay(arch: &Architecture, changesets: &[Changeset]) -> (Overlay, Vec<(
                                 o.components.insert(id.clone(), mark(MarkState::Modified, set.fields()));
                             }
                         }
-                        None => problems.push((source.clone(), format!("il componente '{id}' non esiste"))),
+                        None => problems.push((source.clone(), format!("component '{id}' does not exist"))),
                     }
                 }
                 Operation::RemoveComponent { id } => {
@@ -420,7 +420,7 @@ pub fn overlay(arch: &Architecture, changesets: &[Changeset]) -> (Overlay, Vec<(
                             o.edges.insert(edge_key(&e.from, &e.to), mark(MarkState::Removed, vec![]));
                         }
                     } else {
-                        problems.push((source.clone(), format!("il componente '{id}' non esiste")));
+                        problems.push((source.clone(), format!("component '{id}' does not exist")));
                     }
                 }
                 Operation::AddEdge { edge } => {
@@ -433,7 +433,7 @@ pub fn overlay(arch: &Architecture, changesets: &[Changeset]) -> (Overlay, Vec<(
                     } else {
                         problems.push((
                             source.clone(),
-                            format!("il collegamento {} → {} usa un componente inesistente", edge.from, edge.to),
+                            format!("edge {} → {} uses an unknown component", edge.from, edge.to),
                         ));
                     }
                 }
@@ -443,13 +443,13 @@ pub fn overlay(arch: &Architecture, changesets: &[Changeset]) -> (Overlay, Vec<(
                     } else {
                         problems.push((
                             source.clone(),
-                            format!("nessun collegamento {} → {}", edge.from, edge.to),
+                            format!("no edge {} → {}", edge.from, edge.to),
                         ));
                     }
                 }
                 Operation::AddGroup { group } => {
                     if a.groups.iter().any(|g| g.id == group.id) {
-                        problems.push((source.clone(), format!("il gruppo '{}' esiste già", group.id)));
+                        problems.push((source.clone(), format!("group '{}' already exists", group.id)));
                     } else {
                         a.groups.push(group.clone());
                         o.groups.insert(group.id.clone(), mark(MarkState::Added, vec![]));
@@ -459,7 +459,7 @@ pub fn overlay(arch: &Architecture, changesets: &[Changeset]) -> (Overlay, Vec<(
                     if a.groups.iter().any(|g| &g.id == id) {
                         o.groups.insert(id.clone(), mark(MarkState::Removed, vec![]));
                     } else {
-                        problems.push((source.clone(), format!("il gruppo '{id}' non esiste")));
+                        problems.push((source.clone(), format!("group '{id}' does not exist")));
                     }
                 }
             }
@@ -486,11 +486,11 @@ pub fn write_architecture(root: &Path, arch: &Architecture) -> Result<()> {
 pub fn complete(root: &Path, id: &str) -> Result<Changeset> {
     let mut cs = load(root, id)?;
     if !cs.status.is_open() {
-        bail!("{id} è già {}", cs.status.label());
+        bail!("{id} is already {}", cs.status.label());
     }
     let arch = load_architecture(root)?;
     let new = apply(&arch, &cs.operations, &cs.id)
-        .map_err(|errs| anyhow!("impossibile applicare {id}:\n- {}", errs.join("\n- ")))?;
+        .map_err(|errs| anyhow!("cannot apply {id}:\n- {}", errs.join("\n- ")))?;
     write_architecture(root, &new)?;
     cs.status = Status::Done;
     cs.updated = Some(now());
@@ -500,24 +500,24 @@ pub fn complete(root: &Path, id: &str) -> Result<Changeset> {
 
 pub fn load_architecture(root: &Path) -> Result<Architecture> {
     let text = fs::read_to_string(project::viz_file(root, ARCHITECTURE_FILE))
-        .context("architecture.yaml non leggibile")?;
-    serde_yaml::from_str(&text).context("architecture.yaml non valido")
+        .context("cannot read architecture.yaml")?;
+    serde_yaml::from_str(&text).context("invalid architecture.yaml")
 }
 
 /// Human readable one-line description of an operation.
 pub fn describe(op: &Operation) -> String {
     match op {
         Operation::AddComponent { component } => format!(
-            "+ componente '{}' ({})",
+            "+ component '{}' ({})",
             component.id,
             component.label.as_deref().unwrap_or(&component.id)
         ),
         Operation::ModifyComponent { id, set } => {
-            format!("~ componente '{id}': {}", set.fields().join(", "))
+            format!("~ component '{id}': {}", set.fields().join(", "))
         }
-        Operation::RemoveComponent { id } => format!("- componente '{id}'"),
-        Operation::AddEdge { edge } => format!("+ collegamento {} → {}", edge.from, edge.to),
-        Operation::RemoveEdge { edge } => format!("- collegamento {} → {}", edge.from, edge.to),
+        Operation::RemoveComponent { id } => format!("- component '{id}'"),
+        Operation::AddEdge { edge } => format!("+ edge {} → {}", edge.from, edge.to),
+        Operation::RemoveEdge { edge } => format!("- edge {} → {}", edge.from, edge.to),
         Operation::AddGroup { group } => format!("+ gruppo '{}'", group.id),
         Operation::RemoveGroup { id } => format!("- gruppo '{id}'"),
     }

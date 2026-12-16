@@ -34,7 +34,7 @@ fn main() {
         let ok = (frontend.join("node_modules").is_dir() || run(&["ci"])) && run(&["run", "build"]);
         if !ok {
             println!(
-                "cargo:warning=build del frontend fallita o npm non disponibile: la UI potrebbe mancare"
+                "cargo:warning=frontend build failed or npm not available: the UI may be missing"
             );
         }
     }

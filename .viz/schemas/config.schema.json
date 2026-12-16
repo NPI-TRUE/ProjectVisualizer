@@ -76,6 +76,14 @@
             "null"
           ]
         },
+        "spacing": {
+          "description": "Distance between boxes in the automatic layout (1 = default, 1.5 = more room).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
         "kinds": {
           "description": "Visual style per component `kind`.",
           "type": "object",

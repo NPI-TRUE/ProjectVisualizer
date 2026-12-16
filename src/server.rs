@@ -98,7 +98,7 @@ pub fn running_instance(root: &Path) -> Option<String> {
 
 pub async fn serve(root: PathBuf, opts: ServeOptions) -> Result<()> {
     if let Some(url) = running_instance(&root) {
-        println!("pviz è già in esecuzione per questo progetto: {url}");
+        println!("pviz is already running for this project: {url}");
         if opts.open {
             let _ = webbrowser::open(&url);
         }
@@ -136,7 +136,7 @@ pub async fn serve(root: PathBuf, opts: ServeOptions) -> Result<()> {
         .with_state(state);
 
     println!("pviz · {}", root.display());
-    println!("UI disponibile su {url}  (Ctrl+C per fermare)");
+    println!("UI available at {url}  (Ctrl+C to stop)");
     if opts.open {
         let _ = webbrowser::open(&url);
     }
@@ -146,7 +146,7 @@ pub async fn serve(root: PathBuf, opts: ServeOptions) -> Result<()> {
         .await?;
 
     let _ = std::fs::remove_file(project::viz_file(&root, project::SERVER_FILE));
-    println!("\npviz fermato.");
+    println!("\npviz stopped.");
     Ok(())
 }
 
@@ -176,7 +176,7 @@ async fn bind(port: Option<u16>) -> Result<tokio::net::TcpListener> {
     if let Some(port) = port {
         return tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, port))
             .await
-            .with_context(|| format!("porta {port} non disponibile"));
+            .with_context(|| format!("port {port} is not available"));
     }
     for p in DEFAULT_PORT..DEFAULT_PORT + 20 {
         if let Ok(l) = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, p)).await {
@@ -220,7 +220,7 @@ fn spawn_watcher(state: Shared, root: PathBuf) -> Result<()> {
                 let _ = ev_tx.send(vec![viz_for_rescan.clone()]);
             }
             Ok(_) => {}
-            Err(e) => tracing::warn!("errore del file watcher: {e}"),
+            Err(e) => tracing::warn!("file watcher error: {e}"),
         },
     )?;
 
@@ -276,7 +276,7 @@ fn spawn_watcher(state: Shared, root: PathBuf) -> Result<()> {
             } else {
                 changed.into_iter().collect()
             };
-            tracing::info!("modificato: {}", changed.join(", "));
+            tracing::info!("changed: {}", changed.join(", "));
             state.broadcast(&changed, &snap);
         }
     });
@@ -358,12 +358,12 @@ async fn post_review(
     Json(req): Json<ReviewRequest>,
 ) -> ApiResult<Json<Arc<Snapshot>>> {
     if !id.starts_with("cs-") || id.contains(['/', '\\', '.']) {
-        return Err(bad_request("id non valido"));
+        return Err(bad_request("invalid id"));
     }
     let root = state.root();
     let mut cs = changeset::load(&root, &id).map_err(|e| ApiError(StatusCode::NOT_FOUND, format!("{e:#}")))?;
     if !matches!(cs.status, Status::Pending | Status::Draft) {
-        return Err(bad_request(format!("{id} è {}: non è in attesa di approvazione", cs.status.label())));
+        return Err(bad_request(format!("{id} is {}: it is not awaiting approval", cs.status.label())));
     }
     cs.status = match req.decision {
         Decision::Approve => Status::Approved,
@@ -402,13 +402,13 @@ struct FileQuery {
 fn safe_path(root: &Path, rel: &str) -> ApiResult<PathBuf> {
     let root = root
         .canonicalize()
-        .map_err(|e| anyhow!("root non valida: {e}"))?;
+        .map_err(|e| anyhow!("invalid root: {e}"))?;
     let abs = root
         .join(rel)
         .canonicalize()
-        .map_err(|_| ApiError(StatusCode::NOT_FOUND, format!("file non trovato: {rel}")))?;
+        .map_err(|_| ApiError(StatusCode::NOT_FOUND, format!("file not found: {rel}")))?;
     if !abs.starts_with(&root) {
-        return Err(bad_request("percorso fuori dal progetto"));
+        return Err(bad_request("path outside the project"));
     }
     Ok(abs)
 }
@@ -422,19 +422,19 @@ async fn get_file(
     let abs = safe_path(&state.root(), &q.path)?;
     let meta = std::fs::metadata(&abs).map_err(|e| anyhow!(e))?;
     if meta.is_dir() {
-        return Err(bad_request("è una cartella"));
+        return Err(bad_request("it is a folder"));
     }
     if meta.len() > MAX_PREVIEW_BYTES {
         return Ok(Json(serde_json::json!({
             "path": q.path, "content": null, "size": meta.len(),
-            "note": "file troppo grande per l'anteprima"
+            "note": "file too large to preview"
         })));
     }
     let bytes = std::fs::read(&abs).map_err(|e| anyhow!(e))?;
     if bytes.contains(&0) {
         return Ok(Json(serde_json::json!({
             "path": q.path, "content": null, "size": meta.len(),
-            "note": "file binario"
+            "note": "binary file"
         })));
     }
     Ok(Json(serde_json::json!({
@@ -485,7 +485,7 @@ fn open_in_editor(configured: Option<String>, path: &Path, line: u32) -> Result<
                 p.replace("{path}", &path)
                     .replace("{line}", &line.to_string())
             });
-            let bin = parts.next().ok_or_else(|| anyhow!("comando editor vuoto"))?;
+            let bin = parts.next().ok_or_else(|| anyhow!("empty editor command"))?;
             let mut c = Command::new(bin);
             c.args(parts);
             c
@@ -505,7 +505,7 @@ fn open_in_editor(configured: Option<String>, path: &Path, line: u32) -> Result<
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .context("impossibile avviare l'editor")?;
+        .context("cannot start the editor")?;
     Ok(())
 }
 
@@ -571,7 +571,7 @@ async fn static_handler(uri: Uri) -> Response {
         }
         None => (
             StatusCode::NOT_FOUND,
-            "Frontend non compilato: esegui `npm run build` in frontend/ e ricompila pviz.",
+            "Frontend not built: run `npm run build` in frontend/ and rebuild pviz.",
         )
             .into_response(),
     }

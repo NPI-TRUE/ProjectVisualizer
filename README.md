@@ -1,27 +1,27 @@
 # pviz
 
-Mostra l'architettura di un progetto come diagramma in stile Excalidraw, aggiornato in tempo
-reale mentre l'agent (Claude Code, Codex, Antigravity) modifica il codice.
+Shows a project's architecture as an Excalidraw-style diagram, updated live while the agent
+(Claude Code, Codex, Antigravity) changes the code.
 
-## Installazione
+## Installation
 
 ```sh
-cargo install --path .   # installa il comando pviz
-pviz setup               # una volta sola: collega pviz agli agent installati
+cargo install --path .   # installs the pviz command
+pviz setup               # once: connects pviz to the installed agents
 ```
 
-## Uso
+## Usage
 
-Nella repo da visualizzare, di' all'agent:
+In the repo you want to visualize, tell the agent:
 
-> inizializza pviz
+> initialize pviz
 
-Oppure da terminale:
+Or from the terminal:
 
-| Comando | Cosa fa |
+| Command | What it does |
 |---|---|
-| `pviz` | Apre la UI della repo corrente nel browser |
-| `pviz init` | Inizializza pviz nella repo (crea `.viz/`) |
-| `pviz check` | Controlla che lo schema sia coerente con il codice |
+| `pviz` | Opens the UI for the current repo in the browser |
+| `pviz init` | Initializes pviz in the repo (creates `.viz/`) |
+| `pviz check` | Checks that the schema is consistent with the code |
 
-Guida completa: [docs/GUIDA.md](docs/GUIDA.md) · Design: [DESIGN.md](DESIGN.md)
+Full guide: [docs/GUIDE.md](docs/GUIDE.md) · Design: [DESIGN.md](DESIGN.md)

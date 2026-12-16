@@ -41,7 +41,7 @@ export function ComponentPanel({
             {group && <span className="pviz-tag muted">{group.label ?? group.id}</span>}
           </div>
         </div>
-        <button className="pviz-icon-button" onClick={onClose} aria-label="Chiudi">
+        <button className="pviz-icon-button" onClick={onClose} aria-label="Close">
           ×
         </button>
       </header>
@@ -55,10 +55,10 @@ export function ComponentPanel({
           <b style={{ color: MARK_STYLE[mark.state].color }}>
             {MARK_STYLE[mark.state].symbol} {MARK_STYLE[mark.state].label}
           </b>{" "}
-          nella proposta <code>{mark.changeset}</code> ({STATUS_LABEL[mark.status]})
+          in proposal <code>{mark.changeset}</code> ({STATUS_LABEL[mark.status]})
           {markCs && <div className="pviz-mark-title">{markCs.title}</div>}
           {mark.fields && mark.fields.length > 0 && (
-            <div className="pviz-mark-title">Campi modificati: {mark.fields.join(", ")}</div>
+            <div className="pviz-mark-title">Changed fields: {mark.fields.join(", ")}</div>
           )}
         </button>
       )}
@@ -66,13 +66,13 @@ export function ComponentPanel({
       {component.description && <p className="pviz-description">{component.description}</p>}
 
       <section>
-        <h3>File</h3>
-        {files.length === 0 && <p className="pviz-empty">Nessun file collegato.</p>}
+        <h3>Files</h3>
+        {files.length === 0 && <p className="pviz-empty">No linked files.</p>}
         <ul className="pviz-files">
           {files.map((f) => (
             <li key={f.pattern + (f.symbol ?? "")}>
               {f.matches.length === 0 ? (
-                <div className="pviz-file broken" title="Nessun file corrisponde">
+                <div className="pviz-file broken" title="No matching file">
                   ⚠ {f.pattern}
                   {f.symbol && <span className="pviz-symbol">::{f.symbol}</span>}
                 </div>
@@ -99,7 +99,7 @@ export function ComponentPanel({
 
       {(incoming.length > 0 || outgoing.length > 0) && (
         <section>
-          <h3>Collegamenti</h3>
+          <h3>Edges</h3>
           <ul className="pviz-links">
             {incoming.map((e, i) => (
               <li key={`in${i}`}>
@@ -119,7 +119,7 @@ export function ComponentPanel({
 
       {(component.runs || (component.metrics?.length ?? 0) > 0) && (
         <section>
-          <h3>Esperimenti</h3>
+          <h3>Experiments</h3>
           {component.runs && (
             <p>
               Run: <code>{component.runs}</code>
@@ -127,16 +127,16 @@ export function ComponentPanel({
           )}
           {component.metrics && component.metrics.length > 0 && (
             <p>
-              Metriche: {component.metrics.map((m) => <code key={m}>{m}</code>)}
+              Metrics: {component.metrics.map((m) => <code key={m}>{m}</code>)}
             </p>
           )}
-          <p className="pviz-empty">I grafici dei run arriveranno con l'integrazione W&amp;B.</p>
+          <p className="pviz-empty">Run charts will come with the W&amp;B integration.</p>
         </section>
       )}
 
       {component.origin && (
         <p className="pviz-origin">
-          Introdotto da <code>{component.origin}</code>
+          Introduced by <code>{component.origin}</code>
         </p>
       )}
     </aside>
@@ -156,12 +156,12 @@ function FileRow({
 }) {
   return (
     <div className="pviz-file">
-      <button className="pviz-file-name" onClick={() => onPreview(path)} title="Anteprima">
+      <button className="pviz-file-name" onClick={() => onPreview(path)} title="Preview">
         {path}
         {symbol && <span className="pviz-symbol">::{symbol}</span>}
       </button>
-      <button className="pviz-small-button" onClick={() => onOpen(path)} title="Apri nell'editor">
-        Apri
+      <button className="pviz-small-button" onClick={() => onOpen(path)} title="Open in editor">
+        Open
       </button>
     </div>
   );

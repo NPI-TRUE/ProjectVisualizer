@@ -1,0 +1,156 @@
+# pviz
+
+Shows a project's architecture live as an Excalidraw-style diagram and keeps it in sync with
+the code. Built to work alongside an agent (Claude Code, Codex, Antigravity): the agent updates
+the schema, you watch it change live.
+
+The full design is in [DESIGN.md](../DESIGN.md).
+
+## Installation
+
+Requires Rust (≥ 1.85) and Node.js (≥ 20).
+
+```sh
+cargo install --path .
+```
+
+The frontend is built automatically (`build.rs`) and embedded in the binary: `pviz` is a
+single executable with no other runtime dependencies.
+
+## Usage
+
+**Once per machine**, after installing:
+
+```sh
+pviz setup    # registers the pviz MCP server in Claude Code, Codex and Antigravity (those installed)
+```
+
+Then, in any repo, just tell the agent **"initialize pviz"**: it creates `.viz/` (only if it
+does not exist yet), sets up its instructions, opens the UI in the browser and explores the repo
+to write the first version of the architecture, which you see appear live.
+
+Alternatively, from the terminal:
+
+```sh
+cd ~/projects/my-repo
+pviz init --agents claude-code,codex   # creates .viz/ and the project config for the agents
+pviz                                   # starts the UI and opens the browser
+```
+
+| Command | What it does |
+|---|---|
+| `pviz` / `pviz serve` | Starts the UI for the current repo (port 4747 or the first free one). Options: `--port`, `--no-open`, `--root` |
+| `pviz init` | Creates `.viz/` and configures the agents. Options: `--name`, `--agents claude-code,codex,antigravity`, `--approval always\|optional\|never`. Safe to re-run: it only updates pviz's own parts |
+| `pviz setup` | Registers pviz with the agents at user level (`--agents` to choose them) |
+| `pviz mcp` | MCP server over stdio: the agent launches it, not you |
+| `pviz check` | Checks the schema's consistency (errors, broken links, proposals left in progress). `--hook` for the Claude Code Stop hook |
+| `pviz schema [--out DIR]` | JSON Schemas of the `.viz/` files |
+
+`pviz` finds the root by walking up from the current folder to `.viz/` or `.git`.
+If an instance is already running for that repo, it opens that one instead of starting another.
+
+## The `.viz/` folder
+
+| File | Written by | Content |
+|---|---|---|
+| `config.yaml` | user | name, approval mode, agents, styles per `kind`, editor, spacing |
+| `architecture.yaml` | agent / user | components, edges, groups, linked files |
+| `layout.json` | UI | positions of boxes moved by hand |
+| `sketches.excalidraw` | UI | free drawings on top of the diagram |
+| `changesets/` | agent / UI | change proposals (`cs-NNNN.yaml`) |
+| `schemas/` | pviz | JSON Schemas, used by editors for validation and autocompletion |
+| `.server.json` | pviz | port of the running instance (ignored by git) |
+
+Example `architecture.yaml`:
+
+```yaml
+components:
+  - id: trainer
+    label: GRPO trainer
+    kind: module            # free-form: module, dataset, model, experiment, service...
+    group: grpo
+    description: Policy update with group-relative advantages
+    files:
+      - src/grpo/trainer.py
+      - configs/*.yaml                      # glob
+      - { path: src/train.py, symbol: main }  # file + symbol
+edges:
+  - { from: rewards, to: trainer, label: advantages }
+groups:
+  - { id: grpo, label: GRPO loop }
+```
+
+## Working with the agent
+
+`pviz init --agents ...` (or "initialize pviz" said to the agent) sets up everything needed:
+
+| Agent | What gets configured |
+|---|---|
+| all | pviz section in `AGENTS.md` (the rules to follow) |
+| Claude Code | `CLAUDE.md` imports `AGENTS.md`; MCP server in `.mcp.json`; Stop hook in `.claude/settings.json` that runs `pviz check` and prevents finishing the work with an inconsistent schema |
+| Codex | MCP server in `.codex/config.toml` (only with `pviz init`: with `pviz setup` it is global) |
+| Antigravity | reads `AGENTS.md` directly; the MCP server is global only (`~/.gemini/config/mcp_config.json`) and is registered with `pviz setup --agents antigravity` |
+
+The typical flow:
+
+1. Describe a change to the agent ("add a separate reward model").
+2. The agent calls `propose_changeset`: the proposal shows up **immediately** in the diagram as
+   a diff (green = new, orange = modified, faded red = to remove) and the **Proposals** panel
+   opens.
+3. Approve or reject it from the panel, with an optional comment that the agent receives.
+4. The agent implements it (the proposal moves to *in progress*: solid stroke), then calls
+   `complete_changeset`: the proposal is applied to `architecture.yaml` and moves to the history.
+
+The approval mode is set in `config.yaml`:
+`always` (the agent waits for your approval), `optional` (it proceeds right away, the proposal
+stays visible), `never` (tracking only).
+
+MCP tools: `init_project`, `set_architecture` (first draft only), `get_architecture`, `get_component`, `find_components_for_file`,
+`propose_changeset`, `list_changesets`, `get_changeset`, `update_changeset`,
+`wait_for_approval`, `complete_changeset`, `check_consistency`.
+
+With `ui.autostart: true` in `config.yaml`, the UI starts by itself in the background when the
+agent launches `pviz mcp`.
+
+## In the UI
+
+- **Diagram generated** from `architecture.yaml`, with automatic layout (ELK). It updates as
+  soon as the file changes, even when the agent makes the change.
+- **Drag the boxes**: the position is saved in `layout.json` and kept.
+  *Menu → Reset automatic layout* to go back to the computed layout.
+- **Spacing**: the layout leaves room for edge labels and picks the orientation (horizontal or
+  vertical) that best fits the window. If the diagram is still too cramped, increase
+  `ui.spacing` in `config.yaml` (default `1`, from `0.5` to `3`; e.g. `spacing: 1.5`).
+- **Click a box**: description, linked files (preview and "Open" in the editor), incoming and
+  outgoing edges.
+- **Draw freely** with the Excalidraw tools: sketches are saved separately.
+- Generated elements cannot be edited by hand: if you delete or rename one, it is restored.
+  To change them, edit `architecture.yaml`.
+- **Proposals** (top right): proposals to review, in progress and history.
+- **Warnings** at the bottom: invalid YAML, edges to missing components, linked files that no
+  longer exist.
+
+Editor: `ui.editor` in `config.yaml` (e.g. `"code -g {path}:{line}"`), otherwise
+`$PVIZ_EDITOR`, otherwise VS Code if available, otherwise the system default application.
+
+## Development
+
+```sh
+# terminal 1: backend without rebuilding the frontend
+PVIZ_SKIP_FRONTEND=1 cargo run -- --no-open
+# terminal 2: frontend with hot reload on http://localhost:5173 (proxied to :4747)
+cd frontend && npm run dev
+```
+
+Layout:
+
+```
+src/main.rs        CLI (clap)
+src/model.rs       types of the .viz/ files (+ JSON Schema)
+src/project.rs     root lookup, init, loading and validation, file resolution
+src/changeset.rs   proposals: storage, application, diff overlay
+src/mcp.rs         MCP server (JSON-RPC over stdio) and pviz check
+src/agents.rs      agent integration generated by pviz init
+src/server.rs      axum server: REST API, WebSocket, file watcher, embedded frontend
+frontend/src/      React + Excalidraw (App, diagram builder, panels)
+```

@@ -39,9 +39,9 @@ export function FilePreview({ path, onClose, onOpen }: Props) {
           <code>{path}</code>
           <div>
             <button className="pviz-small-button" onClick={() => onOpen(path)}>
-              Apri nell'editor
+              Open in editor
             </button>
-            <button className="pviz-icon-button" onClick={onClose} aria-label="Chiudi">
+            <button className="pviz-icon-button" onClick={onClose} aria-label="Close">
               ×
             </button>
           </div>

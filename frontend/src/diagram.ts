@@ -21,18 +21,18 @@ const badgeId = (id: string) => `pviz:b:${id}`;
 
 /** Look of the elements touched by an open changeset. */
 export const MARK_STYLE = {
-  added: { color: "#2f9e44", symbol: "+", label: "nuovo" },
-  modified: { color: "#e8590c", symbol: "~", label: "modificato" },
-  removed: { color: "#e03131", symbol: "−", label: "da rimuovere" },
+  added: { color: "#2f9e44", symbol: "+", label: "new" },
+  modified: { color: "#e8590c", symbol: "~", label: "modified" },
+  removed: { color: "#e03131", symbol: "−", label: "to remove" },
 } as const;
 
 export const STATUS_LABEL: Record<ChangesetStatus, string> = {
-  draft: "bozza",
-  pending: "in attesa",
-  approved: "approvata",
-  in_progress: "in corso",
-  done: "completata",
-  rejected: "rifiutata",
+  draft: "draft",
+  pending: "pending",
+  approved: "approved",
+  in_progress: "in progress",
+  done: "done",
+  rejected: "rejected",
 };
 
 /** Stroke and opacity of a marked element (proposals are dashed until implemented). */

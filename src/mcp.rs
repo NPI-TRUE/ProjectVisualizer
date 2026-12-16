@@ -18,15 +18,15 @@ use crate::project::{self, Level, Loader};
 
 const PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
 
-const INSTRUCTIONS: &str = "pviz mostra all'utente, in tempo reale, l'architettura del progetto \
-(.viz/architecture.yaml). Se l'utente chiede di inizializzare pviz, chiama init_project e segui \
-le istruzioni che restituisce. Nelle repo dove pviz non è inizializzato ignora questi strumenti \
-(non inizializzarlo di tua iniziativa). Dove è inizializzato: prima di cambiare la struttura del \
-codice proponi la modifica con propose_changeset; rispetta la modalità di approvazione; quando \
-hai finito chiama complete_changeset e poi check_consistency.";
+const INSTRUCTIONS: &str = "pviz shows the user the project architecture live \
+(.viz/architecture.yaml). If the user asks to initialize pviz, call init_project and follow the \
+instructions it returns. In repos where pviz is not initialized, ignore these tools (do not \
+initialize it on your own initiative). Where it is initialized: before changing the structure of \
+the code, propose the change with propose_changeset; respect the approval mode; when you are \
+done, call complete_changeset and then check_consistency.";
 
-const NOT_INITIALIZED: &str = "pviz non è inizializzato in questa repo: ignora gli strumenti pviz, \
-a meno che l'utente chieda esplicitamente di inizializzarlo (in quel caso usa init_project).";
+const NOT_INITIALIZED: &str = "pviz is not initialized in this repo: ignore the pviz tools, \
+unless the user explicitly asks to initialize it (in that case use init_project).";
 
 /// Id of the `roots/list` request sent to the client.
 const ROOTS_REQUEST_ID: &str = "pviz-roots";
@@ -142,7 +142,7 @@ impl Server {
                 };
                 Ok(json!({ "content": [{ "type": "text", "text": text }], "isError": is_error }))
             }
-            _ => Err(RpcError(-32601, format!("metodo sconosciuto: {method}"))),
+            _ => Err(RpcError(-32601, format!("unknown method: {method}"))),
         }
     }
 
@@ -188,19 +188,19 @@ impl Server {
                     && matches!(current.status, Status::Pending | Status::Draft)
                 {
                     bail!(
-                        "{} non è ancora approvato dall'utente: non può essere completato. \
-                         Usa wait_for_approval.",
+                        "{} has not been approved by the user yet: it cannot be completed. \
+                         Use wait_for_approval.",
                         a.id
                     );
                 }
                 let cs = changeset::complete(&self.root, &a.id)?;
                 Ok(format!(
-                    "{} completato e applicato ad architecture.yaml. Ora esegui check_consistency.",
+                    "{} completed and applied to architecture.yaml. Now run check_consistency.",
                     cs.id
                 ))
             }
             "check_consistency" => Ok(check_report(&self.root).0),
-            _ => bail!("tool sconosciuto: {name}"),
+            _ => bail!("unknown tool: {name}"),
         }
     }
 
@@ -217,7 +217,7 @@ impl Server {
         if let Some(p) = a.path {
             let p = PathBuf::from(p);
             let p = if p.is_absolute() { p } else { self.root.join(p) };
-            self.root = p.canonicalize().map_err(|e| anyhow!("cartella {} non valida: {e}", p.display()))?;
+            self.root = p.canonicalize().map_err(|e| anyhow!("invalid folder {}: {e}", p.display()))?;
         }
         let root = self.root.clone();
         let initialized = project::viz_dir(&root).is_dir();
@@ -226,8 +226,8 @@ impl Server {
             let is_repo = root.join(".git").exists();
             if !is_repo || Some(&root) == home.as_ref() || root.parent().is_none() {
                 bail!(
-                    "{} non sembra la radice di un progetto (manca .git). Chiedi all'utente in quale \
-                     cartella inizializzare pviz e richiama init_project con `path`.",
+                    "{} does not look like a project root (no .git). Ask the user which folder to \
+                     initialize pviz in and call init_project again with `path`.",
                     root.display()
                 );
             }
@@ -263,25 +263,25 @@ impl Server {
             .unwrap_or(true);
 
         let mut out = if initialized {
-            format!("pviz era già inizializzato in {}.\n", root.display())
+            format!("pviz was already initialized in {}.\n", root.display())
         } else {
-            format!("pviz inizializzato in {}.\n", root.display())
+            format!("pviz initialized in {}.\n", root.display())
         };
         for l in integration {
             out.push_str(&format!("- {l}\n"));
         }
         match &url {
-            Some((u, true)) => out.push_str(&format!("UI: {u} (aperta ora nel browser dell'utente)\n")),
-            Some((u, false)) => out.push_str(&format!("UI: {u} (già attiva)\n")),
-            None => out.push_str("UI: l'utente può avviarla con il comando `pviz` nella repo.\n"),
+            Some((u, true)) => out.push_str(&format!("UI: {u} (just opened in the user's browser)\n")),
+            Some((u, false)) => out.push_str(&format!("UI: {u} (already running)\n")),
+            None => out.push_str("UI: the user can start it with the `pviz` command in the repo.\n"),
         }
         if empty {
             out.push_str(POPULATE_GUIDE);
         } else {
             out.push_str(
-                "\nL'architettura è già descritta: non riscriverla. Riassumi all'utente lo stato \
-                 (get_architecture) e da ora in poi segui le regole di pviz (propose_changeset prima \
-                 dei cambiamenti strutturali).",
+                "\nThe architecture is already described: do not rewrite it. Summarize its state for the \
+                 user (get_architecture) and from now on follow the pviz rules (propose_changeset \
+                 before structural changes).",
             );
         }
         Ok(out)
@@ -289,42 +289,42 @@ impl Server {
 
     fn set_architecture(&self, a: SetArchitectureArgs) -> Result<String> {
         if !project::viz_dir(&self.root).is_dir() {
-            bail!("pviz non è inizializzato: chiama prima init_project");
+            bail!("pviz is not initialized: call init_project first");
         }
         let current = changeset::load_architecture(&self.root).unwrap_or_default();
         if !current.components.is_empty() {
             bail!(
-                "l'architettura esiste già: set_architecture serve solo per la prima stesura. \
-                 Per modificarla usa propose_changeset."
+                "the architecture already exists: set_architecture is only for the first draft. \
+                 Use propose_changeset to change it."
             );
         }
         // Validate references before writing.
         let ids: std::collections::HashSet<&str> =
             a.architecture.components.iter().map(|c| c.id.as_str()).collect();
         if ids.len() != a.architecture.components.len() {
-            bail!("ci sono id di componenti duplicati");
+            bail!("duplicate component ids");
         }
         let mut errors = Vec::new();
         for e in &a.architecture.edges {
             for end in [&e.from, &e.to] {
                 if !ids.contains(end.as_str()) {
-                    errors.push(format!("collegamento {} → {}: '{end}' non esiste", e.from, e.to));
+                    errors.push(format!("edge {} → {}: '{end}' does not exist", e.from, e.to));
                 }
             }
         }
         if !errors.is_empty() {
-            bail!("architettura non valida:\n- {}", errors.join("\n- "));
+            bail!("invalid architecture:\n- {}", errors.join("\n- "));
         }
         changeset::write_architecture(&self.root, &a.architecture)?;
         let (report, problems) = check_report(&self.root);
         Ok(format!(
-            "Architettura scritta ({} componenti, {} collegamenti): l'utente la vede già nella UI.\n{}{}",
+            "Architecture written ({} components, {} edges): the user already sees it in the UI.\n{}{}",
             a.architecture.components.len(),
             a.architecture.edges.len(),
             report,
             if problems {
-                "\nCorreggi i problemi con propose_changeset (o, se sono solo percorsi sbagliati, \
-                 segnalalo all'utente)."
+                "\nFix the problems with propose_changeset (or, if they are just wrong paths, \
+                 tell the user)."
             } else {
                 ""
             }
@@ -336,13 +336,13 @@ impl Server {
         let (all, _) = changeset::load_all(&self.root);
         let open: Vec<&Changeset> = all.iter().filter(|c| c.status.is_open()).collect();
         let mut out = format!(
-            "Modalità di approvazione: {}\n\n# .viz/architecture.yaml (stato implementato)\n{arch}\n",
+            "Approval mode: {}\n\n# .viz/architecture.yaml (implemented state)\n{arch}\n",
             approval_label(self.approval())
         );
         if open.is_empty() {
-            out.push_str("\nNessuna proposta aperta.\n");
+            out.push_str("\nNo open proposals.\n");
         } else {
-            out.push_str("\n# Proposte aperte\n");
+            out.push_str("\n# Open proposals\n");
             for cs in open {
                 out.push_str(&summary(cs));
             }
@@ -358,13 +358,13 @@ impl Server {
             .components
             .iter()
             .find(|c| c.id == a.id)
-            .ok_or_else(|| anyhow!("componente '{}' non trovato", a.id))?;
+            .ok_or_else(|| anyhow!("component '{}' not found", a.id))?;
         let mut out = serde_yaml::to_string(c)?;
         if let Some(files) = snap.files.get(&c.id) {
-            out.push_str("\n# file risolti\n");
+            out.push_str("\n# resolved files\n");
             for f in files {
                 if f.matches.is_empty() {
-                    out.push_str(&format!("- {} (nessun file: collegamento rotto)\n", f.pattern));
+                    out.push_str(&format!("- {} (no files: broken link)\n", f.pattern));
                 }
                 for m in &f.matches {
                     out.push_str(&format!("- {m}\n"));
@@ -377,7 +377,7 @@ impl Server {
         }
         if let Some(m) = snap.view.components.get(&c.id) {
             out.push_str(&format!(
-                "\nInteressato dalla proposta {} ({:?}, {})\n",
+                "\nAffected by proposal {} ({:?}, {})\n",
                 m.changeset,
                 m.state,
                 m.status.label()
@@ -397,22 +397,22 @@ impl Server {
             .collect();
         Ok(if hits.is_empty() {
             format!(
-                "Nessun componente contiene '{path}'. Se il file fa parte dell'architettura, \
-                 aggiungilo ai `files` di un componente (con una proposta)."
+                "No component contains '{path}'. If the file is part of the architecture, \
+                 add it to the `files` of a component (with a proposal)."
             )
         } else {
-            format!("'{path}' appartiene a: {}", hits.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "))
+            format!("'{path}' belongs to: {}", hits.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "))
         })
     }
 
     fn propose(&self, a: ProposeArgs) -> Result<String> {
         if a.operations.is_empty() {
-            bail!("la proposta non contiene operazioni");
+            bail!("the proposal contains no operations");
         }
         let arch = changeset::load_architecture(&self.root)?;
         if let Err(errors) = changeset::apply(&arch, &a.operations, "check") {
             bail!(
-                "proposta non valida rispetto ad architecture.yaml:\n- {}",
+                "proposal not valid against architecture.yaml:\n- {}",
                 errors.join("\n- ")
             );
         }
@@ -436,22 +436,22 @@ impl Server {
         changeset::save(&self.root, &cs)?;
         let next = match mode {
             ApprovalMode::Always => format!(
-                "L'utente deve approvarla nella UI di pviz prima che tu scriva codice. \
-                 Chiama wait_for_approval(id: \"{}\").",
+                "The user must approve it in the pviz UI before you write code. \
+                 Call wait_for_approval(id: \"{}\").",
                 cs.id
             ),
             ApprovalMode::Optional => format!(
-                "Puoi procedere subito: update_changeset(id: \"{}\", status: \"in_progress\"), \
-                 implementa, poi complete_changeset.",
+                "You can proceed right away: update_changeset(id: \"{}\", status: \"in_progress\"), \
+                 implement, then complete_changeset.",
                 cs.id
             ),
             ApprovalMode::Never => format!(
-                "Approvata automaticamente: update_changeset(id: \"{}\", status: \"in_progress\"), \
-                 implementa, poi complete_changeset.",
+                "Approved automatically: update_changeset(id: \"{}\", status: \"in_progress\"), \
+                 implement, then complete_changeset.",
                 cs.id
             ),
         };
-        Ok(format!("Creata la proposta {} ({}). {next}", cs.id, cs.status.label()))
+        Ok(format!("Created proposal {} ({}). {next}", cs.id, cs.status.label()))
     }
 
     fn list(&self, a: ListArgs) -> Result<String> {
@@ -464,7 +464,7 @@ impl Server {
             })
             .collect();
         if filtered.is_empty() {
-            return Ok("Nessuna proposta.".into());
+            return Ok("No proposals.".into());
         }
         Ok(filtered.iter().map(|c| summary(c)).collect())
     }
@@ -483,13 +483,13 @@ impl Server {
         if let Some(ops) = a.operations {
             let arch = changeset::load_architecture(&self.root)?;
             if let Err(errors) = changeset::apply(&arch, &ops, "check") {
-                bail!("operazioni non valide:\n- {}", errors.join("\n- "));
+                bail!("invalid operations:\n- {}", errors.join("\n- "));
             }
             cs.operations = ops;
             if mode == ApprovalMode::Always && matches!(cs.status, Status::Approved | Status::InProgress) {
                 cs.status = Status::Pending;
                 cs.review = None;
-                notes.push("le operazioni sono cambiate: serve una nuova approvazione dell'utente".to_string());
+                notes.push("the operations changed: the user must approve it again".to_string());
             }
         }
         if let Some(target) = a.status {
@@ -503,17 +503,17 @@ impl Server {
                 }
                 Status::Approved => mode != ApprovalMode::Always && from.is_open(),
                 Status::Draft => from == Status::Draft,
-                Status::Done => bail!("per completare usa complete_changeset"),
-                Status::Rejected => bail!("solo l'utente può rifiutare una proposta (dalla UI)"),
+                Status::Done => bail!("use complete_changeset to complete it"),
+                Status::Rejected => bail!("only the user can reject a proposal (from the UI)"),
             };
             if !allowed {
                 bail!(
-                    "transizione {} → {} non permessa (modalità di approvazione: {}){}",
+                    "transition {} → {} not allowed (approval mode: {}){}",
                     from.label(),
                     target.label(),
                     approval_label(mode),
                     if target == Status::InProgress && mode == ApprovalMode::Always {
-                        ". Attendi l'approvazione con wait_for_approval"
+                        ". Wait for approval with wait_for_approval"
                     } else {
                         ""
                     }
@@ -523,9 +523,9 @@ impl Server {
         }
         cs.updated = Some(changeset::now());
         changeset::save(&self.root, &cs)?;
-        let mut out = format!("{} aggiornato: {}", cs.id, cs.status.label());
+        let mut out = format!("{} updated: {}", cs.id, cs.status.label());
         for n in notes {
-            out.push_str(&format!("\nNota: {n}"));
+            out.push_str(&format!("\nNote: {n}"));
         }
         Ok(out)
     }
@@ -540,19 +540,19 @@ impl Server {
                     .review
                     .as_ref()
                     .and_then(|r| r.note.clone())
-                    .map(|n| format!("\nNota dell'utente: {n}"))
+                    .map(|n| format!("\nUser's note: {n}"))
                     .unwrap_or_default();
                 let next = match cs.status {
-                    Status::Approved => "Procedi: update_changeset(status: \"in_progress\"), implementa, poi complete_changeset.",
-                    Status::Rejected => "Non implementarla. Chiedi all'utente come procedere (o proponi una versione diversa).",
+                    Status::Approved => "Go ahead: update_changeset(status: \"in_progress\"), implement, then complete_changeset.",
+                    Status::Rejected => "Do not implement it. Ask the user how to proceed (or propose a different version).",
                     _ => "",
                 };
-                return Ok(format!("{} è {}.{note}\n{next}", cs.id, cs.status.label()));
+                return Ok(format!("{} is {}.{note}\n{next}", cs.id, cs.status.label()));
             }
             if start.elapsed() >= timeout {
                 return Ok(format!(
-                    "{} è ancora in attesa di approvazione dopo {}s. Fermati e chiedi all'utente di \
-                     approvarla (o rifiutarla) nella UI di pviz, poi richiama wait_for_approval.",
+                    "{} is still awaiting approval after {}s. Stop and ask the user to approve \
+                     (or reject) it in the pviz UI, then call wait_for_approval again.",
                     cs.id,
                     timeout.as_secs()
                 ));
@@ -563,21 +563,20 @@ impl Server {
 }
 
 const POPULATE_GUIDE: &str = "
-L'architettura è vuota. Ora descrivila:
-1. Esplora la repo: struttura delle cartelle, entrypoint, moduli principali, configurazioni,
-   script di training/valutazione, dati. Ignora file generati, dipendenze, cache.
-2. Costruisci una vista d'insieme: 5–20 componenti (id snake_case, label leggibile, kind tra
-   module/dataset/model/experiment/service/config o simili, description di una riga). Usa i
-   gruppi per le macro-aree. Ogni componente elenca i suoi `files` (percorsi o glob, relativi
-   alla radice); usa {path, symbol} se un componente è una singola funzione/classe in un file
-   più grande.
-3. Aggiungi gli `edges` per i flussi principali (dati, chiamate, checkpoint). Le label devono
-   essere brevissime (1–3 parole, es. \"batches\", \"checkpoint\") o assenti: niente firme di
-   funzioni, tipi o elenchi, che rendono il diagramma illeggibile (mettili nella description).
-   Anche le label dei componenti vanno tenute corte (1–4 parole). Il layout lo calcola pviz.
-4. Scrivila con set_architecture (una sola volta: le modifiche successive passano da
-   propose_changeset), poi chiama check_consistency e correggi i percorsi sbagliati.
-5. Riassumi all'utente cosa hai rappresentato e cosa hai lasciato fuori.
+The architecture is empty. Now describe it:
+1. Explore the repo: folder structure, entrypoints, main modules, configuration,
+   training/evaluation scripts, data. Ignore generated files, dependencies, caches.
+2. Build an overview: 5–20 components (snake_case id, readable label, kind such as
+   module/dataset/model/experiment/service/config, one-line description). Use groups for the
+   major areas. Every component lists its `files` (paths or globs, relative to the root); use
+   {path, symbol} when a component is a single function/class inside a larger file.
+3. Add `edges` for the main flows (data, calls, checkpoints). Labels must be very short
+   (1–3 words, e.g. \"batches\", \"checkpoint\") or absent: no function signatures, types or
+   lists, which make the diagram unreadable (put them in the description). Keep component
+   labels short too (1–4 words). pviz computes the layout.
+4. Write it with set_architecture (only once: later changes go through propose_changeset),
+   then call check_consistency and fix wrong paths.
+5. Summarize for the user what you represented and what you left out.
 ";
 
 /// Starts the UI in the background (with the browser) if not running.
@@ -631,13 +630,13 @@ fn summary(cs: &Changeset) -> String {
         cs.id,
         cs.status.label(),
         cs.title,
-        if cs.origin == Origin::Canvas { " (disegnata dall'utente)" } else { "" }
+        if cs.origin == Origin::Canvas { " (drawn by the user)" } else { "" }
     );
     if let Some(n) = &cs.note {
-        out.push_str(&format!("    nota: {n}\n"));
+        out.push_str(&format!("    note: {n}\n"));
     }
     if let Some(r) = cs.review.as_ref().and_then(|r| r.note.as_ref()) {
-        out.push_str(&format!("    commento utente: {r}\n"));
+        out.push_str(&format!("    user comment: {r}\n"));
     }
     for op in &cs.operations {
         out.push_str(&format!("    {}\n", changeset::describe(op)));
@@ -647,9 +646,9 @@ fn summary(cs: &Changeset) -> String {
 
 fn approval_label(mode: ApprovalMode) -> &'static str {
     match mode {
-        ApprovalMode::Always => "always (serve l'approvazione dell'utente)",
-        ApprovalMode::Optional => "optional (puoi procedere senza attendere)",
-        ApprovalMode::Never => "never (le proposte sono approvate automaticamente)",
+        ApprovalMode::Always => "always (the user must approve)",
+        ApprovalMode::Optional => "optional (you may proceed without waiting)",
+        ApprovalMode::Never => "never (proposals are approved automatically)",
     }
 }
 
@@ -657,14 +656,14 @@ fn approval_label(mode: ApprovalMode) -> &'static str {
 pub fn check_report(root: &Path) -> (String, bool) {
     let snap = Loader::new(root.to_path_buf()).load();
     if !snap.initialized {
-        return ("pviz non è inizializzato in questa repo.".into(), false);
+        return ("pviz is not initialized in this repo.".into(), false);
     }
     if snap.diagnostics.is_empty() {
-        return ("Nessun problema: lo schema è coerente.".into(), false);
+        return ("No problems: the schema is consistent.".into(), false);
     }
-    let mut out = String::from("Problemi trovati:\n");
+    let mut out = String::from("Problems found:\n");
     for d in &snap.diagnostics {
-        let level = if d.level == Level::Error { "errore" } else { "avviso" };
+        let level = if d.level == Level::Error { "error" } else { "warning" };
         out.push_str(&format!("- [{level}] {}: {}\n", d.source, d.message));
     }
     (out, true)
@@ -701,7 +700,7 @@ fn maybe_autostart_ui(root: &Path) {
 // ---------------------------------------------------------------------------
 
 fn parse<T: serde::de::DeserializeOwned>(args: Value) -> Result<T> {
-    serde_json::from_value(args).map_err(|e| anyhow!("argomenti non validi: {e}"))
+    serde_json::from_value(args).map_err(|e| anyhow!("invalid arguments: {e}"))
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -796,58 +795,58 @@ fn tools() -> Vec<Value> {
     vec![
         tool(
             "init_project",
-            "Inizializza pviz nella repo corrente se non lo è già (crea .viz/, istruzioni per l'agent, apre la UI) e restituisce i passi successivi. Usalo SOLO quando l'utente lo chiede (es. \"inizializza pviz\").",
+            "Initializes pviz in the current repo if it is not already (creates .viz/, agent instructions, opens the UI) and returns the next steps. Use it ONLY when the user asks for it (e.g. \"initialize pviz\").",
             schema::<InitArgs>(),
         ),
         tool(
             "set_architecture",
-            "Scrive la prima versione dell'architettura (solo se è ancora vuota, subito dopo init_project). Per le modifiche successive usa propose_changeset.",
+            "Writes the first version of the architecture (only while it is still empty, right after init_project). Use propose_changeset for later changes.",
             schema::<SetArchitectureArgs>(),
         ),
         tool(
             "get_architecture",
-            "Architettura implementata (.viz/architecture.yaml), proposte aperte e modalità di approvazione. Chiamalo all'inizio del lavoro.",
+            "Implemented architecture (.viz/architecture.yaml), open proposals and approval mode. Call it at the start of your work.",
             schema::<Empty>(),
         ),
         tool(
             "get_component",
-            "Dettagli di un componente: campi, file risolti, collegamenti, proposte che lo riguardano.",
+            "Details of a component: fields, resolved files, edges, proposals that affect it.",
             schema::<IdArgs>(),
         ),
         tool(
             "find_components_for_file",
-            "A quali componenti appartiene un file.",
+            "Which components a file belongs to.",
             schema::<PathArgs>(),
         ),
         tool(
             "propose_changeset",
-            "Propone una modifica strutturale (nuovi/rimossi/modificati componenti, collegamenti, gruppi). Va fatto PRIMA di scrivere il codice: l'utente la vede subito nel diagramma.",
+            "Proposes a structural change (new/removed/modified components, edges, groups). Must be done BEFORE writing the code: the user sees it in the diagram right away.",
             schema::<ProposeArgs>(),
         ),
         tool(
             "list_changesets",
-            "Elenca le proposte (default: quelle aperte, incluse quelle disegnate dall'utente sul canvas).",
+            "Lists proposals (default: open ones, including those drawn by the user on the canvas).",
             schema::<ListArgs>(),
         ),
-        tool("get_changeset", "Contenuto completo di una proposta.", schema::<IdArgs>()),
+        tool("get_changeset", "Full content of a proposal.", schema::<IdArgs>()),
         tool(
             "update_changeset",
-            "Modifica titolo/nota/operazioni o lo stato di una proposta (pending, in_progress, approved se consentito).",
+            "Changes title/note/operations or the status of a proposal (pending, in_progress, approved if allowed).",
             schema::<UpdateArgs>(),
         ),
         tool(
             "wait_for_approval",
-            "Attende che l'utente approvi o rifiuti la proposta nella UI (con timeout).",
+            "Waits for the user to approve or reject the proposal in the UI (with a timeout).",
             schema::<WaitArgs>(),
         ),
         tool(
             "complete_changeset",
-            "Da chiamare dopo aver implementato la proposta: la applica ad architecture.yaml e la segna come done.",
+            "Call it after implementing the proposal: applies it to architecture.yaml and marks it as done.",
             schema::<IdArgs>(),
         ),
         tool(
             "check_consistency",
-            "Verifica lo schema: errori, collegamenti a file inesistenti, proposte rimaste in corso. Chiamalo prima di terminare.",
+            "Checks the schema: errors, links to missing files, proposals left in progress. Call it before finishing.",
             schema::<Empty>(),
         ),
     ]

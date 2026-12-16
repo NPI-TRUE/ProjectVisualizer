@@ -164,7 +164,7 @@ export default function App() {
       }
     }
     if (moved) {
-      api.saveLayout(layoutRef.current).catch((e) => notify(`Errore nel salvare il layout: ${e.message}`));
+      api.saveLayout(layoutRef.current).catch((e) => notify(`Could not save the layout: ${e.message}`));
     }
 
     const sketches = elements.filter((e) => !isGenerated(e));
@@ -172,12 +172,12 @@ export default function App() {
     const json = serializeSketches(sketches, files);
     if (json !== lastSketchesRef.current) {
       lastSketchesRef.current = json;
-      api.saveSketches(JSON.parse(json)).catch((e) => notify(`Errore nel salvare i disegni: ${e.message}`));
+      api.saveSketches(JSON.parse(json)).catch((e) => notify(`Could not save the sketches: ${e.message}`));
     }
 
     if (tampered) {
       notify(
-        "Gli elementi generati rispecchiano .viz/architecture.yaml: per modificarli cambia il file o chiedilo all'agent.",
+        "Generated elements mirror .viz/architecture.yaml: to change them, edit the file or ask the agent.",
       );
     }
     // Re-render to restore tampered elements and to make groups follow moved boxes.
@@ -272,7 +272,7 @@ export default function App() {
   );
 
   const initProject = useCallback(() => {
-    api.init().catch((e) => notify(`Inizializzazione fallita: ${e.message}`));
+    api.init().catch((e) => notify(`Initialization failed: ${e.message}`));
   }, [notify]);
 
   const component = project?.view.architecture.components.find((c) => c.id === selected) ?? null;
@@ -288,9 +288,9 @@ export default function App() {
   const review = async (id: string, decision: "approve" | "reject", note: string) => {
     try {
       await api.review(id, decision, note);
-      notify(decision === "approve" ? `${id} approvata: l'agent può procedere.` : `${id} rifiutata.`);
+      notify(decision === "approve" ? `${id} approved: the agent can proceed.` : `${id} rejected.`);
     } catch (e) {
-      notify(`Errore: ${(e as Error).message}`);
+      notify(`Error: ${(e as Error).message}`);
     }
   };
   const diagnostics = project?.diagnostics ?? [];
@@ -307,7 +307,7 @@ export default function App() {
       <Excalidraw
         excalidrawAPI={setExcalidraw}
         onChange={onChange}
-        langCode="it-IT"
+        langCode="en"
         name={project?.name ?? "pviz"}
         UIOptions={{
           canvasActions: { loadScene: false, saveToActiveFile: false, clearCanvas: false },
@@ -319,9 +319,9 @@ export default function App() {
                 <button
                   className={`pviz-chip-button ${pendingCount ? "attention" : ""} ${showProposals ? "active" : ""}`}
                   onClick={toggleProposals}
-                  title="Proposte di modifica"
+                  title="Change proposals"
                 >
-                  Proposte
+                  Proposals
                   {pendingCount > 0 && <span className="pviz-count-badge">{pendingCount}</span>}
                   {!pendingCount && openCount > 0 && <span className="pviz-count-badge muted">{openCount}</span>}
                 </button>
@@ -338,9 +338,9 @@ export default function App() {
           {project?.initialized && (
             <>
               <MainMenu.Item onSelect={() => openInEditor(".viz/architecture.yaml")}>
-                Apri architecture.yaml
+                Open architecture.yaml
               </MainMenu.Item>
-              <MainMenu.Item onSelect={resetLayout}>Ripristina layout automatico</MainMenu.Item>
+              <MainMenu.Item onSelect={resetLayout}>Reset automatic layout</MainMenu.Item>
               <MainMenu.Separator />
             </>
           )}
@@ -362,27 +362,27 @@ export default function App() {
             </WelcomeScreen.Center.Logo>
             <WelcomeScreen.Center.Heading>
               {!project ? (
-                "Connessione a pviz…"
+                "Connecting to pviz…"
               ) : !project.initialized ? (
                 <>
-                  Questa repo non ha ancora una cartella <code>.viz/</code>.
+                  This repo has no <code>.viz/</code> folder yet.
                   <br />
-                  Inizializzala per iniziare a tracciare l'architettura.
+                  Initialize it to start tracking the architecture.
                 </>
               ) : empty ? (
                 <>
-                  L'architettura di <b>{project.name}</b> è ancora vuota.
+                  The architecture of <b>{project.name}</b> is still empty.
                   <br />
-                  Chiedi al tuo agent di descrivere il progetto in <code>.viz/architecture.yaml</code>
+                  Ask your agent to describe the project in <code>.viz/architecture.yaml</code>
                   <br />
-                  oppure inizia a disegnare: si aggiorna tutto in tempo reale.
+                  or start drawing: everything updates live.
                 </>
               ) : null}
             </WelcomeScreen.Center.Heading>
             <WelcomeScreen.Center.Menu>
               {project && !project.initialized && (
                 <WelcomeScreen.Center.MenuItem onSelect={initProject} shortcut={null}>
-                  Inizializza progetto
+                  Initialize project
                 </WelcomeScreen.Center.MenuItem>
               )}
               {project?.initialized && (
@@ -390,7 +390,7 @@ export default function App() {
                   onSelect={() => openInEditor(".viz/architecture.yaml")}
                   shortcut={null}
                 >
-                  Apri architecture.yaml
+                  Open architecture.yaml
                 </WelcomeScreen.Center.MenuItem>
               )}
               <WelcomeScreen.Center.MenuItemHelp />
@@ -400,15 +400,15 @@ export default function App() {
 
         <Footer>
           <div className="pviz-footer">
-            {!connected && <span className="pviz-badge offline">Disconnesso, riconnessione…</span>}
+            {!connected && <span className="pviz-badge offline">Disconnected, reconnecting…</span>}
             {diagnostics.length > 0 && (
               <button
                 className={`pviz-badge ${errors ? "error" : "warning"}`}
                 onClick={() => setShowDiagnostics((v) => !v)}
               >
                 {[
-                  errors && `${errors} ${errors === 1 ? "errore" : "errori"}`,
-                  warnings && `${warnings} ${warnings === 1 ? "avviso" : "avvisi"}`,
+                  errors && `${errors} ${errors === 1 ? "error" : "errors"}`,
+                  warnings && `${warnings} ${warnings === 1 ? "warning" : "warnings"}`,
                 ]
                   .filter(Boolean)
                   .join(" · ")}
@@ -421,8 +421,8 @@ export default function App() {
       {showDiagnostics && diagnostics.length > 0 && (
         <div className="pviz-diagnostics">
           <div className="pviz-diagnostics-header">
-            <b>Problemi nel progetto</b>
-            <button className="pviz-icon-button" onClick={() => setShowDiagnostics(false)} aria-label="Chiudi">
+            <b>Project problems</b>
+            <button className="pviz-icon-button" onClick={() => setShowDiagnostics(false)} aria-label="Close">
               ×
             </button>
           </div>

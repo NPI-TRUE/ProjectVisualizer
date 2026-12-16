@@ -12,9 +12,9 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 
 use model::ApprovalMode;
 
-/// pviz — visualizza e mantieni sincronizzata l'architettura di un progetto.
+/// pviz — visualize a project's architecture and keep it in sync with the code.
 ///
-/// Senza sottocomandi avvia la UI per la repo corrente (come `pviz serve`).
+/// Without a subcommand it starts the UI for the current repo (like `pviz serve`).
 #[derive(Parser)]
 #[command(name = "pviz", version, args_conflicts_with_subcommands = true)]
 struct Cli {
@@ -27,33 +27,33 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Avvia la UI per la repo corrente.
+    /// Start the UI for the current repo.
     Serve(ServeArgs),
-    /// Crea la cartella `.viz/` nella repo corrente.
+    /// Create the `.viz/` folder in the current repo.
     Init(InitArgs),
-    /// Registra pviz negli agent installati (una volta per computer): dopo basta dire
-    /// all'agent "inizializza pviz" in qualsiasi repo.
+    /// Register pviz with the installed agents (once per machine): afterwards just tell
+    /// the agent "initialize pviz" in any repo.
     Setup {
-        /// Agent da configurare (default: quelli trovati sul computer).
+        /// Agents to configure (default: the ones found on this machine).
         #[arg(long, value_delimiter = ',')]
         agents: Vec<String>,
     },
-    /// Server MCP su stdio, da far lanciare all'agent (Claude Code, Codex, Antigravity).
+    /// MCP server over stdio, launched by the agent (Claude Code, Codex, Antigravity).
     Mcp {
         #[arg(long)]
         root: Option<PathBuf>,
     },
-    /// Verifica la coerenza dello schema (errori, collegamenti rotti, proposte in corso).
+    /// Check the schema's consistency (errors, broken links, proposals in progress).
     Check {
-        /// Modalità hook di Claude Code: legge l'evento da stdin, esce con 2 se ci sono problemi.
+        /// Claude Code hook mode: reads the event from stdin, exits with 2 on problems.
         #[arg(long)]
         hook: bool,
         #[arg(long)]
         root: Option<PathBuf>,
     },
-    /// Stampa (o scrive in una cartella) i JSON Schema dei file di `.viz/`.
+    /// Print (or write to a folder) the JSON Schemas of the `.viz/` files.
     Schema {
-        /// Cartella in cui scrivere gli schemi; se assente li stampa.
+        /// Folder to write the schemas to; prints them if omitted.
         #[arg(long)]
         out: Option<PathBuf>,
     },
@@ -61,29 +61,29 @@ enum Cmd {
 
 #[derive(Args, Default)]
 struct ServeArgs {
-    /// Porta HTTP (default: la prima libera a partire da 4747).
+    /// HTTP port (default: the first free one from 4747).
     #[arg(long)]
     port: Option<u16>,
-    /// Non aprire il browser.
+    /// Do not open the browser.
     #[arg(long)]
     no_open: bool,
-    /// Cartella del progetto (default: risale dalla cartella corrente).
+    /// Project folder (default: searched upwards from the current folder).
     #[arg(long)]
     root: Option<PathBuf>,
 }
 
 #[derive(Args)]
 struct InitArgs {
-    /// Nome del progetto (default: nome della cartella).
+    /// Project name (default: folder name).
     #[arg(long)]
     name: Option<String>,
-    /// Agent da configurare, separati da virgola (claude-code, codex, antigravity).
+    /// Agents to configure, comma separated (claude-code, codex, antigravity).
     #[arg(long, value_delimiter = ',')]
     agents: Vec<String>,
-    /// Modalità di approvazione delle proposte.
+    /// Approval mode for proposals.
     #[arg(long, value_enum, default_value = "always")]
     approval: ApprovalArg,
-    /// Cartella del progetto (default: radice git o cartella corrente).
+    /// Project folder (default: git root or current folder).
     #[arg(long)]
     root: Option<PathBuf>,
 }
@@ -160,9 +160,9 @@ async fn main() -> Result<()> {
                     approval: args.approval.into(),
                 },
             )?;
-            println!("pviz inizializzato in {}", root.display());
+            println!("pviz initialized in {}", root.display());
             if created.is_empty() {
-                println!("  (i file di .viz/ esistevano già)");
+                println!("  (the .viz/ files already existed)");
             }
             for f in created {
                 println!("  + {f}");
@@ -175,13 +175,13 @@ async fn main() -> Result<()> {
             };
             let lines = agents::integrate(&root, &agents, true)?;
             if !lines.is_empty() {
-                println!("\nIntegrazione agent ({}):", agents.join(", "));
+                println!("\nAgent integration ({}):", agents.join(", "));
                 for l in lines {
                     println!("  · {l}");
                 }
-                println!("\nGli agent lanciano `pviz mcp`: assicurati che `pviz` sia nel PATH (cargo install --path .).");
+                println!("\nAgents launch `pviz mcp`: make sure `pviz` is in your PATH (cargo install --path .).");
             }
-            println!("\nAvvia la UI con: pviz");
+            println!("\nStart the UI with: pviz");
             Ok(())
         }
         Some(Cmd::Mcp { root }) => {
@@ -191,10 +191,10 @@ async fn main() -> Result<()> {
         Some(Cmd::Setup { agents: list }) => {
             let list = if list.is_empty() { agents::installed_agents() } else { list };
             if list.is_empty() {
-                println!("Nessun agent trovato. Usa --agents claude-code,codex,antigravity");
+                println!("No agents found. Use --agents claude-code,codex,antigravity");
                 return Ok(());
             }
-            println!("Configuro pviz per: {}", list.join(", "));
+            println!("Configuring pviz for: {}", list.join(", "));
             for l in agents::setup_global(&list)? {
                 println!("  · {l}");
             }
@@ -202,9 +202,9 @@ async fn main() -> Result<()> {
                 .map(|p| std::env::split_paths(&p).any(|d| d.join("pviz").is_file()))
                 .unwrap_or(false)
             {
-                println!("\n! `pviz` non è nel PATH: installalo con `cargo install --path .`");
+                println!("\n! `pviz` is not in your PATH: install it with `cargo install --path .`");
             }
-            println!("\nOra, in qualsiasi repo, basta dire all'agent: \"inizializza pviz\".");
+            println!("\nNow, in any repo, just tell the agent: \"initialize pviz\".");
             Ok(())
         }
         Some(Cmd::Check { hook, root }) => {
@@ -222,7 +222,7 @@ async fn main() -> Result<()> {
             let (report, problems) = mcp::check_report(&root);
             if hook {
                 if problems {
-                    eprintln!("pviz: lo schema dell'architettura non è coerente. Correggi prima di terminare.\n{report}");
+                    eprintln!("pviz: the architecture schema is not consistent. Fix it before finishing.\n{report}");
                     std::process::exit(2);
                 }
             } else {

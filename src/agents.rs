@@ -15,35 +15,34 @@ pub const AGENTS: &[&str] = &["claude-code", "codex", "antigravity"];
 const START: &str = "<!-- pviz:start -->";
 const END: &str = "<!-- pviz:end -->";
 
-pub const INSTRUCTIONS: &str = r#"## pviz — architettura del progetto
+pub const INSTRUCTIONS: &str = r#"## pviz — project architecture
 
-Questo progetto usa **pviz**: `.viz/architecture.yaml` descrive l'architettura (componenti, file,
-collegamenti) e l'utente la vede in tempo reale come diagramma. Lo schema deve restare sempre
-allineato al codice. Usa gli strumenti del server MCP `pviz`.
+This project uses **pviz**: `.viz/architecture.yaml` describes the architecture (components, files,
+edges) and the user sees it live as a diagram. The schema must always stay in sync with the
+code. Use the tools of the `pviz` MCP server.
 
-1. All'inizio di un lavoro sulla struttura del progetto chiama `get_architecture`.
-2. **Prima** di cambiare la struttura del codice (nuovi moduli o file, componenti rimossi o
-   rinominati, nuovi flussi di dati, nuovi esperimenti) chiama `propose_changeset` con le
-   operazioni sullo schema. Ogni nuovo componente deve elencare i suoi `files`.
-3. Rispetta la modalità di approvazione indicata dal tool: con `always` chiama
-   `wait_for_approval` e non scrivere codice finché la proposta non è approvata; se va in
-   timeout fermati e chiedi all'utente di approvarla nella UI di pviz. Se viene rifiutata,
-   leggi il commento dell'utente e non implementarla.
-4. Quando inizi a implementare: `update_changeset(status: "in_progress")`.
-   Quando hai finito: `complete_changeset`, poi `check_consistency` e correggi i problemi.
-5. Se l'utente chiede di "implementare le proposte", usa `list_changesets`: quelle disegnate
-   dall'utente sul canvas hanno origine `canvas` e stato `draft`; completale (id, file,
-   collegamenti) con `update_changeset` e sottoponile con `status: "pending"`.
-6. Leggibilità del diagramma: `label` dei componenti brevi (1–4 parole), `label` dei
-   collegamenti brevissime (1–3 parole, es. "batches", "checkpoint") o assenti; dettagli,
-   tipi e firme vanno nella `description` del componente, non nelle etichette. Preferisci una
-   vista d'insieme (5–20 componenti, raggruppati con `groups`) a un elenco di ogni file.
-   La posizione dei blocchi la calcola pviz: non scrivere `.viz/layout.json`.
-7. Le modifiche che non cambiano la struttura (bug fix, refactoring interno a un file) non
-   richiedono una proposta.
+1. At the start of any work on the project structure, call `get_architecture`.
+2. **Before** changing the structure of the code (new modules or files, removed or renamed
+   components, new data flows, new experiments) call `propose_changeset` with the operations
+   on the schema. Every new component must list its `files`.
+3. Respect the approval mode reported by the tool: with `always`, call `wait_for_approval` and
+   do not write code until the proposal is approved; if it times out, stop and ask the user to
+   approve it in the pviz UI. If it is rejected, read the user's comment and do not implement it.
+4. When you start implementing: `update_changeset(status: "in_progress")`.
+   When you are done: `complete_changeset`, then `check_consistency`, and fix any problems.
+5. If the user asks you to "implement the proposals", use `list_changesets`: the ones drawn by
+   the user on the canvas have origin `canvas` and status `draft`; complete them (ids, files,
+   edges) with `update_changeset` and submit them with `status: "pending"`.
+6. Diagram readability: short component `label`s (1–4 words), very short edge `label`s
+   (1–3 words, e.g. "batches", "checkpoint") or none; details, types and signatures belong in
+   the component's `description`, not in labels. Prefer an overview (5–20 components, grouped
+   with `groups`) over a list of every file. pviz computes the position of the boxes: do not
+   write `.viz/layout.json`.
+7. Changes that do not alter the structure (bug fixes, refactoring inside a file) do not need
+   a proposal.
 
-Se il server MCP `pviz` non è disponibile, aggiorna direttamente `.viz/architecture.yaml`
-seguendo lo schema in `.viz/schemas/architecture.schema.json`."#;
+If the `pviz` MCP server is not available, update `.viz/architecture.yaml` directly, following
+the schema in `.viz/schemas/architecture.schema.json`."#;
 
 /// Maps the MCP `clientInfo.name` to one of [`AGENTS`].
 pub fn detect(client: &str) -> Option<&'static str> {
@@ -69,27 +68,27 @@ pub fn integrate(root: &Path, agents: &[String], project_mcp: bool) -> Result<Ve
     }
     for a in agents {
         if !AGENTS.contains(&a.as_str()) {
-            out.push(format!("! agent sconosciuto '{a}' (supportati: {})", AGENTS.join(", ")));
+            out.push(format!("! unknown agent '{a}' (supported: {})", AGENTS.join(", ")));
         }
     }
     let has = |name: &str| agents.iter().any(|a| a == name);
 
     // Shared instructions: AGENTS.md is read by Codex (and by many other agents).
     upsert_section(&root.join("AGENTS.md"), INSTRUCTIONS)?;
-    out.push("AGENTS.md: istruzioni pviz".into());
+    out.push("AGENTS.md: pviz instructions".into());
 
     if has("claude-code") {
         upsert_section(
             &root.join("CLAUDE.md"),
-            "Istruzioni per pviz (architettura del progetto): @AGENTS.md",
+            "pviz instructions (project architecture): @AGENTS.md",
         )?;
-        out.push("CLAUDE.md: import di AGENTS.md".into());
+        out.push("CLAUDE.md: imports AGENTS.md".into());
 
         if project_mcp {
             merge_json(&root.join(".mcp.json"), |v| {
                 v["mcpServers"]["pviz"] = json!({ "command": "pviz", "args": ["mcp"] });
             })?;
-            out.push(".mcp.json: server MCP pviz (Claude Code chiederà di approvarlo)".into());
+            out.push(".mcp.json: pviz MCP server (Claude Code will ask you to approve it)".into());
         }
 
         merge_json(&root.join(".claude/settings.json"), |v| {
@@ -103,7 +102,7 @@ pub fn integrate(root: &Path, agents: &[String], project_mcp: bool) -> Result<Ve
                 v["hooks"]["Stop"] = Value::Array(stop);
             }
         })?;
-        out.push(".claude/settings.json: hook Stop → pviz check (attivo dalla prossima sessione)".into());
+        out.push(".claude/settings.json: Stop hook → pviz check (active from the next session)".into());
     }
 
     if has("codex") && project_mcp {
@@ -118,8 +117,8 @@ pub fn integrate(root: &Path, agents: &[String], project_mcp: bool) -> Result<Ve
             write_atomic(&path, new.as_bytes())?;
         }
         out.push(
-            ".codex/config.toml: server MCP pviz (se la tua versione di Codex non legge la \
-             config di progetto, copia la sezione in ~/.codex/config.toml)"
+            ".codex/config.toml: pviz MCP server (if your Codex version does not read the \
+             project config, copy the section into ~/.codex/config.toml)"
                 .into(),
         );
     }
@@ -132,9 +131,9 @@ pub fn integrate(root: &Path, agents: &[String], project_mcp: bool) -> Result<Ve
             .and_then(|p| fs::read_to_string(p).ok())
             .is_some_and(|t| t.contains("\"pviz\""));
         out.push(if registered {
-            "Antigravity: legge AGENTS.md; server MCP pviz già registrato a livello utente".into()
+            "Antigravity: reads AGENTS.md; pviz MCP server already registered at user level".into()
         } else {
-            "Antigravity: legge AGENTS.md; per il server MCP esegui una volta `pviz setup --agents antigravity`"
+            "Antigravity: reads AGENTS.md; for the MCP server run `pviz setup --agents antigravity` once"
                 .into()
         });
     }
@@ -161,7 +160,7 @@ fn upsert_section(path: &Path, body: &str) -> Result<()> {
 fn merge_json(path: &Path, f: impl FnOnce(&mut Value)) -> Result<()> {
     let mut v: Value = match fs::read_to_string(path) {
         Ok(t) if !t.trim().is_empty() => serde_json::from_str(&t)
-            .with_context(|| format!("{} non è JSON valido: non lo modifico", path.display()))?,
+            .with_context(|| format!("{} is not valid JSON: leaving it untouched", path.display()))?,
         _ => json!({}),
     };
     f(&mut v);
@@ -218,7 +217,7 @@ pub fn installed_agents() -> Vec<String> {
 /// Registers the pviz MCP server at user level, so `init_project` is available in every repo.
 pub fn setup_global(agents: &[String]) -> Result<Vec<String>> {
     let mut out = Vec::new();
-    let home = home().context("HOME non impostata")?;
+    let home = home().context("HOME is not set")?;
     for agent in agents {
         match agent.as_str() {
             "claude-code" => {
@@ -228,7 +227,7 @@ pub fn setup_global(agents: &[String]) -> Result<Vec<String>> {
                     .map(|o| o.status.success())
                     .unwrap_or(false);
                 if exists {
-                    out.push("Claude Code: server MCP pviz già registrato".into());
+                    out.push("Claude Code: pviz MCP server already registered".into());
                     continue;
                 }
                 let ok = std::process::Command::new("claude")
@@ -237,9 +236,9 @@ pub fn setup_global(agents: &[String]) -> Result<Vec<String>> {
                     .map(|o| o.status.success())
                     .unwrap_or(false);
                 out.push(if ok {
-                    "Claude Code: server MCP pviz registrato (scope user)".into()
+                    "Claude Code: pviz MCP server registered (user scope)".into()
                 } else {
-                    "Claude Code: registrazione fallita, esegui a mano: \
+                    "Claude Code: registration failed, run it manually: \
                      claude mcp add --scope user pviz -- pviz mcp"
                         .into()
                 });
@@ -248,7 +247,7 @@ pub fn setup_global(agents: &[String]) -> Result<Vec<String>> {
                 let path = home.join(".codex/config.toml");
                 let current = fs::read_to_string(&path).unwrap_or_default();
                 if current.contains("[mcp_servers.pviz]") {
-                    out.push("Codex: server MCP pviz già presente in ~/.codex/config.toml".into());
+                    out.push("Codex: pviz MCP server already in ~/.codex/config.toml".into());
                 } else {
                     let mut new = current;
                     if !new.is_empty() && !new.ends_with('\n') {
@@ -256,7 +255,7 @@ pub fn setup_global(agents: &[String]) -> Result<Vec<String>> {
                     }
                     new.push_str("\n[mcp_servers.pviz]\ncommand = \"pviz\"\nargs = [\"mcp\"]\n");
                     write_atomic(&path, new.as_bytes())?;
-                    out.push("Codex: server MCP pviz aggiunto a ~/.codex/config.toml".into());
+                    out.push("Codex: pviz MCP server added to ~/.codex/config.toml".into());
                 }
             }
             "antigravity" => {
@@ -266,14 +265,14 @@ pub fn setup_global(agents: &[String]) -> Result<Vec<String>> {
                     .and_then(|t| serde_json::from_str::<Value>(&t).ok())
                     .is_some_and(|v| !v["mcpServers"]["pviz"].is_null());
                 if present {
-                    out.push(format!("Antigravity: server MCP pviz già presente in {}", path.display()));
+                    out.push(format!("Antigravity: pviz MCP server already in {}", path.display()));
                 } else {
                     merge_json(&path, |v| {
                         v["mcpServers"]["pviz"] = json!({ "command": "pviz", "args": ["mcp"] });
                     })?;
                     out.push(format!(
-                        "Antigravity: server MCP pviz aggiunto a {} (riavvia Antigravity o ricarica \
-                         i server MCP dalla UI)",
+                        "Antigravity: pviz MCP server added to {} (restart Antigravity or reload \
+                         the MCP servers from its UI)",
                         path.display()
                     ));
                 }
@@ -287,11 +286,11 @@ pub fn setup_global(agents: &[String]) -> Result<Vec<String>> {
                                 m.remove("pviz");
                             }
                         })?;
-                        out.push(format!("Antigravity: rimossa la voce pviz da {}", legacy.display()));
+                        out.push(format!("Antigravity: removed the pviz entry from {}", legacy.display()));
                     }
                 }
             }
-            other => out.push(format!("! agent sconosciuto '{other}'")),
+            other => out.push(format!("! unknown agent '{other}'")),
         }
     }
     Ok(out)

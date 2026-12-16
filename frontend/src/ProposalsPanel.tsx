@@ -10,9 +10,9 @@ interface Props {
 }
 
 const APPROVAL_LABEL = {
-  always: "Ogni proposta va approvata prima dell'implementazione.",
-  optional: "L'agent può procedere senza attendere l'approvazione.",
-  never: "Le proposte sono approvate automaticamente.",
+  always: "Every proposal must be approved before it is implemented.",
+  optional: "The agent may proceed without waiting for approval.",
+  never: "Proposals are approved automatically.",
 } as const;
 
 /** Right sidebar listing the changesets, with approve / reject. */
@@ -27,23 +27,23 @@ export function ProposalsPanel({ project, onClose, onSelectComponent, onReview }
     <aside className="pviz-panel">
       <header>
         <div>
-          <h2>Proposte</h2>
+          <h2>Proposals</h2>
           <p className="pviz-approval">{APPROVAL_LABEL[approval]}</p>
         </div>
-        <button className="pviz-icon-button" onClick={onClose} aria-label="Chiudi">
+        <button className="pviz-icon-button" onClick={onClose} aria-label="Close">
           ×
         </button>
       </header>
 
       {all.length === 0 && (
         <p className="pviz-empty">
-          Nessuna proposta. Quando descrivi un cambiamento all'agent, la proposta compare qui e nel diagramma.
+          No proposals. When you describe a change to the agent, the proposal shows up here and in the diagram.
         </p>
       )}
 
       {toReview.length > 0 && (
         <section>
-          <h3>Da approvare</h3>
+          <h3>To review</h3>
           {toReview.map((c) => (
             <ChangesetCard key={c.id} cs={c} onSelectComponent={onSelectComponent} onReview={onReview} />
           ))}
@@ -52,7 +52,7 @@ export function ProposalsPanel({ project, onClose, onSelectComponent, onReview }
 
       {active.length > 0 && (
         <section>
-          <h3>In lavorazione</h3>
+          <h3>In progress</h3>
           {active.map((c) => (
             <ChangesetCard key={c.id} cs={c} onSelectComponent={onSelectComponent} />
           ))}
@@ -63,7 +63,7 @@ export function ProposalsPanel({ project, onClose, onSelectComponent, onReview }
         <section>
           <details>
             <summary>
-              <h3>Storico ({history.length})</h3>
+              <h3>History ({history.length})</h3>
             </summary>
             {history.map((c) => (
               <ChangesetCard key={c.id} cs={c} onSelectComponent={onSelectComponent} compact />
@@ -106,7 +106,7 @@ function ChangesetCard({
       </div>
       <div className="pviz-cs-meta">
         <code>{cs.id}</code>
-        {cs.origin === "canvas" ? " · disegnata sul canvas" : cs.author ? ` · ${cs.author}` : ""}
+        {cs.origin === "canvas" ? " · drawn on the canvas" : cs.author ? ` · ${cs.author}` : ""}
         {cs.created && ` · ${formatDate(cs.created)}`}
       </div>
       {!compact && cs.note && <p className="pviz-cs-note">{cs.note}</p>}
@@ -121,23 +121,23 @@ function ChangesetCard({
       )}
       {cs.review?.note && (
         <p className="pviz-cs-review">
-          {cs.review.decision === "approve" ? "Approvata" : "Rifiutata"}: “{cs.review.note}”
+          {cs.review.decision === "approve" ? "Approved" : "Rejected"}: “{cs.review.note}”
         </p>
       )}
       {onReview && (
         <div className="pviz-cs-actions">
           <textarea
-            placeholder="Commento per l'agent (opzionale)"
+            placeholder="Comment for the agent (optional)"
             value={note}
             onChange={(e) => setNote(e.target.value)}
             rows={2}
           />
           <div>
             <button className="pviz-button primary" disabled={busy} onClick={() => review("approve")}>
-              Approva
+              Approve
             </button>
             <button className="pviz-button" disabled={busy} onClick={() => review("reject")}>
-              Rifiuta
+              Reject
             </button>
           </div>
         </div>
@@ -161,7 +161,7 @@ function OperationRow({ op, onSelectComponent }: { op: Operation; onSelectCompon
     case "add_component":
       return (
         <>
-          {sign("added")} componente {comp(op.component.id)}
+          {sign("added")} component {comp(op.component.id)}
           {op.component.label && op.component.label !== op.component.id && ` “${op.component.label}”`}
         </>
       );
@@ -174,7 +174,7 @@ function OperationRow({ op, onSelectComponent }: { op: Operation; onSelectCompon
     case "remove_component":
       return (
         <>
-          {sign("removed")} componente {comp(op.id)}
+          {sign("removed")} component {comp(op.id)}
         </>
       );
     case "add_edge":
@@ -193,13 +193,13 @@ function OperationRow({ op, onSelectComponent }: { op: Operation; onSelectCompon
     case "add_group":
       return (
         <>
-          {sign("added")} gruppo “{op.group.label ?? op.group.id}”
+          {sign("added")} group “{op.group.label ?? op.group.id}”
         </>
       );
     case "remove_group":
       return (
         <>
-          {sign("removed")} gruppo {op.id}
+          {sign("removed")} group {op.id}
         </>
       );
   }
@@ -209,5 +209,5 @@ function formatDate(iso: string) {
   const d = new Date(iso);
   return isNaN(d.getTime())
     ? iso
-    : d.toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    : d.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
