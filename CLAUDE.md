@@ -1,6 +1,6 @@
 # pviz — note per gli agent
 
-- Il design e le fasi sono in `DESIGN.md`; l'uso in `README.md`.
+- Il design e le fasi sono in `DESIGN.md`; l'uso in `docs/GUIDA.md`.
 - **Dogfooding**: l'architettura di pviz è descritta in `.viz/architecture.yaml`. Quando aggiungi,
   rimuovi o rinomini moduli/file, aggiorna anche quel file (componenti, `files`, `edges`).
 - Backend Rust in `src/`, frontend React + Excalidraw in `frontend/src/`.
