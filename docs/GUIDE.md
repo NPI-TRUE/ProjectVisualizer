@@ -123,7 +123,8 @@ agent launches `pviz mcp`.
 
 - **Diagram generated** from `architecture.yaml`, with automatic layout (ELK). It updates as
   soon as the file changes, even when the agent makes the change.
-- **Drag the boxes**: the position is saved in `layout.json` and kept.
+- **Drag the boxes**: the position is saved in `layout.json` and kept. Edges touching a moved
+  box are re-routed with right angles around the other boxes, avoiding the edges already drawn.
   *Menu → Reset automatic layout* to go back to the computed layout.
 - **Collapse a group**: click the header of a group ("▾ Backend") to turn it into a single box
   ("▸ Backend · 8 components"); edges to its members point to that box (internal ones are

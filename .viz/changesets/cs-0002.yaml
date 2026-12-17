@@ -1,0 +1,19 @@
+id: cs-0002
+title: Orthogonal edge routing around moved boxes
+note: User asked that edges no longer cross over boxes. Edges with an end moved by hand are drawn straight today; a new router (frontend/src/routing.ts) traces orthogonal paths that avoid boxes and other edges.
+origin: chat
+author: claude-code
+status: done
+created: 2026-12-17T08:08:12Z
+updated: 2026-12-17T08:10:27Z
+review:
+  decision: approve
+  at: 2026-12-17T08:08:29Z
+operations:
+- op: modify_component
+  id: diagram
+  set:
+    description: Architecture → Excalidraw elements, auto layout with ELK, manual positions from layout.json, collapsed groups, orthogonal routing of edges around moved boxes.
+    files:
+    - frontend/src/diagram.ts
+    - frontend/src/routing.ts

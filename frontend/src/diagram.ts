@@ -10,6 +10,7 @@ import ELK from "elkjs/lib/elk.bundled.js";
 import type { ElkNode } from "elkjs/lib/elk-api";
 
 import { edgeKey } from "./api";
+import { OrthogonalRouter, pathHitsBox } from "./routing";
 import type { ChangesetStatus, Component, Config, Group, Layout, Mark, Overlay, Shape } from "./api";
 
 export const PREFIX = "pviz:";
@@ -502,12 +503,13 @@ export async function buildDiagram(view: Overlay, layout: Layout, config: Config
     }
   }
 
+  const routes = routeEdges(edges, boxes, auto.routes, layout);
+
   edges.forEach((e, k) => {
     const from = boxes[e.from];
     const to = boxes[e.to];
     if (!from || !to) return;
-    // ELK's route avoids the boxes, but is only valid if neither end was moved by hand.
-    const route = !layout.nodes[e.from] && !layout.nodes[e.to] ? auto.routes[k] : undefined;
+    const route = routes[k];
     const start = route?.[0] ?? { x: from.x + from.width, y: from.y + from.height / 2 };
     const points = route
       ? route.map((p) => [p.x - start.x, p.y - start.y] as [number, number])
@@ -573,6 +575,48 @@ export function activityElements(boxes: Record<string, Box>, active: Iterable<st
     });
   }
   return convertToExcalidrawElements(skeletons, { regenerateIds: false }) as ExcalidrawElement[];
+}
+
+/**
+ * Final route of every edge. ELK's routes avoid the boxes as ELK placed them: they are kept
+ * unless an end was moved by hand or the route now crosses a moved box. The others are
+ * routed orthogonally around the boxes as they are, avoiding the edges already drawn.
+ */
+function routeEdges(
+  edges: LayoutEdge[],
+  boxes: Record<string, Box>,
+  elkRoutes: Record<number, Point[]>,
+  layout: Layout,
+): (Point[] | undefined)[] {
+  const moved = Object.keys(layout.nodes).filter((k) => boxes[k]);
+  const routes = edges.map((e, k) => {
+    const r = elkRoutes[k];
+    if (!r || layout.nodes[e.from] || layout.nodes[e.to]) return undefined;
+    return moved.some((m) => pathHitsBox(r, boxes[m])) ? undefined : r;
+  });
+  if (routes.every((r, k) => r || !boxes[edges[k].from] || !boxes[edges[k].to])) return routes;
+
+  const router = new OrthogonalRouter(boxes);
+  for (const r of routes) if (r) router.addPath(r);
+  // Longest first: they have the fewest good options.
+  const order = edges
+    .map((e, k) => ({ e, k }))
+    .filter(({ e, k }) => !routes[k] && boxes[e.from] && boxes[e.to])
+    .sort((a, b) => distance(boxes, b.e) - distance(boxes, a.e));
+  for (const { e, k } of order) {
+    const r = router.route(e.from, e.to);
+    if (r) {
+      routes[k] = r;
+      router.addPath(r);
+    }
+  }
+  return routes;
+}
+
+function distance(boxes: Record<string, Box>, e: LayoutEdge) {
+  const a = boxes[e.from];
+  const b = boxes[e.to];
+  return Math.abs(a.x + a.width / 2 - b.x - b.width / 2) + Math.abs(a.y + a.height / 2 - b.y - b.height / 2);
 }
 
 /**

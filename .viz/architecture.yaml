@@ -71,9 +71,10 @@ components:
   label: Diagram builder
   kind: module
   group: frontend
-  description: Architecture → Excalidraw elements, auto layout with ELK, manual positions from layout.json.
+  description: Architecture → Excalidraw elements, auto layout with ELK, manual positions from layout.json, collapsed groups, orthogonal routing of edges around moved boxes.
   files:
   - frontend/src/diagram.ts
+  - frontend/src/routing.ts
 - id: canvas
   label: Canvas (Excalidraw)
   kind: module
