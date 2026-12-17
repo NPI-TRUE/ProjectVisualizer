@@ -41,6 +41,8 @@ import { Logo } from "./Logo";
 import "./styles.css";
 
 const PERSIST_DELAY_MS = 500;
+/** Width of a side panel plus its margins, left out when centering a box. */
+const PANEL_SPACE = 392;
 /** How long a box glows after one of its files changed. */
 const GLOW_MS = 5000;
 const MAX_ACTIVITY = 300;
@@ -81,6 +83,9 @@ export default function App() {
   const forkRef = useRef<string | null>(null);
   // Diagram last rendered, to skip re-renders when only the notes of the ideas changed.
   const lastViewKeyRef = useRef("");
+  // The ideas panel (expanded) covers the left of the canvas.
+  const ideasPanelRef = useRef(false);
+  ideasPanelRef.current = showIdeas && !ideasCollapsed;
 
   const projectRef = useRef<Snapshot | null>(null);
   const layoutRef = useRef<Layout>({ nodes: {} });
@@ -402,13 +407,21 @@ export default function App() {
       }
       const el = excalidraw.getSceneElements().find((e) => e.id === componentElementId(cid));
       if (!el) return;
-      excalidraw.updateScene({
-        appState: { selectedElementIds: { [el.id]: true } },
-        captureUpdate: CaptureUpdateAction.NEVER,
+      // Only bring the box into view and show its details: selecting it on the canvas would
+      // open Excalidraw's style panel (colors, stroke...) and switch to the selection tool.
+      excalidraw.updateScene({ appState: { selectedElementIds: {} }, captureUpdate: CaptureUpdateAction.NEVER });
+      openComponent(cid);
+      // Zoom on the box, centered in the part of the canvas not covered by the panels.
+      excalidraw.scrollToContent(el, {
+        fitToViewport: true,
+        viewportZoomFactor: 0.3,
+        minZoom: 0.6,
+        maxZoom: 1.25,
+        animate: true,
+        canvasOffsets: { top: 72, bottom: 72, right: PANEL_SPACE, left: ideasPanelRef.current ? PANEL_SPACE : 0 },
       });
-      excalidraw.scrollToContent(el, { animate: true });
     },
-    [excalidraw, setCollapsed],
+    [excalidraw, setCollapsed, openComponent],
   );
 
   // Clicks without drag, with the selection or the hand tool: the header of a group

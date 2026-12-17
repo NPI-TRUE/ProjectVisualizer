@@ -1284,6 +1284,7 @@ body,
 }
 
 .pviz-branch-chip {
+  white-space: nowrap;
   font-family: "Cascadia", ui-monospace, monospace;
   font-size: 0.8rem;
   font-weight: 400;
