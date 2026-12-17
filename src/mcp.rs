@@ -177,7 +177,18 @@ impl Server {
             "list_changesets" => self.list(parse(args)?),
             "get_changeset" => {
                 let a: IdArgs = parse(args)?;
-                Ok(serde_yaml::to_string(&changeset::load(&self.root, &a.id)?)?)
+                let mut cs = changeset::load(&self.root, &a.id)?;
+                // The raw drawing is for the UI: the operations and the note describe it.
+                let sketch = cs.sketch.take();
+                let mut out = serde_yaml::to_string(&cs)?;
+                if let Some(n) = sketch.as_ref().and_then(|s| s.as_array()).map(Vec::len) {
+                    out.push_str(&format!(
+                        "# drawn by the user on the canvas ({n} elements, omitted): the operations \
+                         above were derived from the drawing. Refine them (ids, kinds, files, \
+                         edges) with update_changeset, then submit with status: \"pending\".\n"
+                    ));
+                }
+                Ok(out)
             }
             "update_changeset" => self.update(parse(args)?),
             "wait_for_approval" => self.wait(parse(args)?),
@@ -367,7 +378,13 @@ impl Server {
                     out.push_str(&format!("- {} (no files: broken link)\n", f.pattern));
                 }
                 for m in &f.matches {
-                    out.push_str(&format!("- {m}\n"));
+                    match (&f.symbol, &f.location) {
+                        (Some(s), Some(l)) if &l.path == m => {
+                            out.push_str(&format!("- {m} :: {s} (lines {}-{})\n", l.line, l.end_line))
+                        }
+                        (Some(s), None) => out.push_str(&format!("- {m} :: {s} (symbol not found)\n")),
+                        _ => out.push_str(&format!("- {m}\n")),
+                    }
                 }
             }
         }
@@ -396,9 +413,15 @@ impl Server {
             .map(|(id, _)| id)
             .collect();
         Ok(if hits.is_empty() {
+            let orphan = if snap.orphans.iter().any(|o| o == path) {
+                " It is reported as an orphan file."
+            } else {
+                ""
+            };
             format!(
-                "No component contains '{path}'. If the file is part of the architecture, \
-                 add it to the `files` of a component (with a proposal)."
+                "No component contains '{path}'.{orphan} If the file is part of the architecture, \
+                 add it to the `files` of a component (with a proposal); otherwise add it to \
+                 `check.ignore` in .viz/config.yaml."
             )
         } else {
             format!("'{path}' belongs to: {}", hits.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "))
@@ -432,6 +455,7 @@ impl Server {
             updated: None,
             review: None,
             operations: a.operations,
+            sketch: None,
         };
         changeset::save(&self.root, &cs)?;
         let next = match mode {
@@ -669,6 +693,46 @@ pub fn check_report(root: &Path) -> (String, bool) {
     (out, true)
 }
 
+/// Checks a single file (e.g. just edited by the agent). Returns the problem, if any:
+/// the file belongs to no component, or it is a `.viz/` file with errors.
+pub fn check_file(root: &Path, file: &Path) -> Option<String> {
+    let rel = relative_to_root(root, file)?;
+    let snap = Loader::new(root.to_path_buf()).load();
+    if !snap.initialized {
+        return None;
+    }
+    if rel.starts_with(".viz/") {
+        let errors: Vec<String> = snap
+            .diagnostics
+            .iter()
+            .filter(|d| d.level == Level::Error)
+            .map(|d| format!("- {}: {}", d.source, d.message))
+            .collect();
+        return (!errors.is_empty()).then(|| format!("errors in .viz/ after editing {rel}:\n{}", errors.join("\n")));
+    }
+    snap.orphans.contains(&rel).then(|| {
+        format!(
+            "'{rel}' belongs to no component of .viz/architecture.yaml. If it is part of the \
+             architecture, add it to the `files` of a component with propose_changeset (or to the \
+             proposal you are implementing with update_changeset); otherwise add it to \
+             `check.ignore` in .viz/config.yaml."
+        )
+    })
+}
+
+/// Path relative to the root with `/` separators, or `None` if outside of it.
+fn relative_to_root(root: &Path, file: &Path) -> Option<String> {
+    let root = root.canonicalize().ok()?;
+    let abs = if file.is_absolute() { file.to_path_buf() } else { std::env::current_dir().ok()?.join(file) };
+    // The file may have been deleted: canonicalize its folder instead.
+    let abs = abs.canonicalize().ok().or_else(|| {
+        let parent = abs.parent()?.canonicalize().ok()?;
+        Some(parent.join(abs.file_name()?))
+    })?;
+    let rel = abs.strip_prefix(&root).ok()?;
+    Some(rel.to_string_lossy().replace('\\', "/"))
+}
+
 /// Starts `pviz serve --no-open` in the background if `ui.autostart` is set.
 fn maybe_autostart_ui(root: &Path) {
     let autostart = std::fs::read_to_string(project::viz_file(root, project::CONFIG_FILE))
@@ -846,7 +910,7 @@ fn tools() -> Vec<Value> {
         ),
         tool(
             "check_consistency",
-            "Checks the schema: errors, links to missing files, proposals left in progress. Call it before finishing.",
+            "Checks the schema: errors, links to missing files or symbols, orphan source files (in no component), proposals left in progress. Call it before finishing.",
             schema::<Empty>(),
         ),
     ]

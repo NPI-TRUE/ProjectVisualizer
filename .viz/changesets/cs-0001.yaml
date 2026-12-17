@@ -1,0 +1,81 @@
+id: cs-0001
+title: 'Phase 3: consistency and canvas'
+note: 'User asked to implement phase 3 of DESIGN.md: orphan files, live activity, proposals from the canvas, symbols via tree-sitter. Also adds a Build component so build.rs / vite config / scripts are not orphans, and links frontend/src/main.tsx to the canvas.'
+origin: chat
+author: claude-code
+status: done
+created: 2026-12-16T20:00:02Z
+updated: 2026-12-17T07:58:55Z
+review:
+  decision: approve
+  at: 2026-12-17T07:49:03Z
+operations:
+- op: add_component
+  component:
+    id: symbols
+    label: Symbol index
+    kind: module
+    group: backend
+    description: 'tree-sitter (Rust, Python, JS/TS, Go): definitions of a file, resolves {path, symbol} to a line.'
+    files:
+    - src/symbols.rs
+- op: add_edge
+  edge:
+    from: project
+    to: symbols
+    label: symbols
+- op: add_component
+  component:
+    id: canvas_proposal
+    label: Canvas proposals
+    kind: module
+    group: frontend
+    description: Turns selected sketches (boxes, arrows, text) into a draft changeset with origin canvas.
+    files:
+    - frontend/src/CanvasProposal.tsx
+- op: add_edge
+  edge:
+    from: canvas
+    to: canvas_proposal
+- op: add_component
+  component:
+    id: build
+    label: Build
+    kind: config
+    description: build.rs builds the frontend with Vite so the server can embed frontend/dist.
+    files:
+    - build.rs
+    - frontend/vite.config.ts
+    - frontend/scripts/*.mjs
+- op: add_edge
+  edge:
+    from: build
+    to: server
+    label: embed
+- op: modify_component
+  id: server
+  set:
+    description: axum server. REST API, WebSocket push, watcher on .viz/ and on the repo (live activity), canvas proposals, embedded frontend.
+    files:
+    - src/server.rs
+- op: modify_component
+  id: project
+  set:
+    description: Finds the root, initializes .viz/, loads and validates files, resolves file links and symbols, finds orphan files.
+- op: modify_component
+  id: canvas
+  set:
+    description: Main app. Renders the diagram, live activity glow, persists moved boxes and sketches, welcome screen.
+    files:
+    - frontend/src/main.tsx
+    - frontend/src/App.tsx
+    - frontend/src/Logo.tsx
+    - frontend/src/styles.css
+- op: modify_component
+  id: agents
+  set:
+    description: pviz init --agents — AGENTS.md/CLAUDE.md instructions, MCP config, Claude Code Stop and PostToolUse hooks.
+- op: modify_component
+  id: panels
+  set:
+    description: Component details with linked files, recent activity, file preview with symbol outline.

@@ -40,6 +40,9 @@ pub struct Changeset {
     pub review: Option<Review>,
     #[serde(default)]
     pub operations: Vec<Operation>,
+    /// Canvas proposals: the Excalidraw elements drawn by the user, as they were.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sketch: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -518,7 +521,7 @@ pub fn describe(op: &Operation) -> String {
         Operation::RemoveComponent { id } => format!("- component '{id}'"),
         Operation::AddEdge { edge } => format!("+ edge {} → {}", edge.from, edge.to),
         Operation::RemoveEdge { edge } => format!("- edge {} → {}", edge.from, edge.to),
-        Operation::AddGroup { group } => format!("+ gruppo '{}'", group.id),
-        Operation::RemoveGroup { id } => format!("- gruppo '{id}'"),
+        Operation::AddGroup { group } => format!("+ group '{}'", group.id),
+        Operation::RemoveGroup { id } => format!("- group '{id}'"),
     }
 }

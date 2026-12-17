@@ -5,11 +5,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use globset::GlobBuilder;
+use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use serde::Serialize;
 
 use crate::changeset::{self, Changeset, MarkState, Overlay, Status};
-use crate::model::{ApprovalMode, Architecture, Config, Layout};
+use crate::model::{ApprovalMode, Architecture, CheckConfig, Config, Layout};
+use crate::symbols;
 
 pub const VIZ_DIR: &str = ".viz";
 pub const CONFIG_FILE: &str = "config.yaml";
@@ -120,7 +121,9 @@ pub fn init(root: &Path, opts: &InitOptions) -> Result<Vec<String>> {
              \x20 #   experiment: {{ color: \"#ffec99\" }}\n\
              \x20 #   dataset: {{ color: \"#b2f2bb\", shape: ellipse }}\n\
              \n\
+             # Source files that belong to no component are reported as orphans.\n\
              check:\n\
+             \x20 # include: [\"configs/**/*.yaml\"]   # also check these (default: source code only)\n\
              \x20 ignore:\n\
              \x20   - \".viz/**\"\n\
              \x20   - \"**/__pycache__/**\"\n\
@@ -250,11 +253,30 @@ pub struct Snapshot {
     pub sketches: serde_json::Value,
     /// Resolved `files` of each component, keyed by component id.
     pub files: BTreeMap<String, Vec<ResolvedFile>>,
+    /// Source files of the repo that belong to no component (see `check` in config.yaml).
+    pub orphans: Vec<String>,
     pub diagnostics: Vec<Diagnostic>,
     /// All changesets, sorted by id.
     pub changesets: Vec<Changeset>,
     /// Architecture with the open changesets applied, plus diff marks.
     pub view: Overlay,
+    /// All files of the repo (relative paths), to tell new files from edited ones.
+    #[serde(skip)]
+    pub index: HashSet<String>,
+    /// Files linked with a `symbol`: their lines must be re-resolved when they change.
+    #[serde(skip)]
+    pub symbol_files: HashSet<String>,
+}
+
+impl Snapshot {
+    /// Ids of the components (in the view, i.e. including open proposals) a file belongs to.
+    pub fn components_of(&self, rel: &str) -> Vec<String> {
+        self.files
+            .iter()
+            .filter(|(_, files)| files.iter().any(|f| f.matches.iter().any(|m| m == rel)))
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -264,6 +286,15 @@ pub struct ResolvedFile {
     pub symbol: Option<String>,
     /// Matching files relative to the root (empty = broken link).
     pub matches: Vec<String>,
+    /// File and 1-based line where `symbol` is defined, if found.
+    pub location: Option<SymbolLocation>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SymbolLocation {
+    pub path: String,
+    pub line: usize,
+    pub end_line: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -321,9 +352,12 @@ impl Loader {
                 layout: Layout::default(),
                 sketches: empty_sketches(),
                 files: BTreeMap::new(),
+                orphans: Vec::new(),
                 diagnostics,
                 changesets: Vec::new(),
                 view: Overlay::default(),
+                index: HashSet::new(),
+                symbol_files: HashSet::new(),
             };
         }
 
@@ -364,7 +398,16 @@ impl Loader {
             .filter(|(_, m)| m.state != MarkState::Removed)
             .map(|(id, _)| id.as_str())
             .collect();
-        let files = resolve_files(root, &view.architecture, &proposed, &mut diagnostics);
+        let index = index_files(root);
+        let files = resolve_files(root, &index, &view.architecture, &proposed, &mut diagnostics);
+        let check = config.as_ref().map(|c| c.check.clone()).unwrap_or_default();
+        let orphans = find_orphans(&index, &files, &check, &mut diagnostics);
+        let symbol_files = files
+            .values()
+            .flatten()
+            .filter(|f| f.symbol.is_some())
+            .flat_map(|f| f.matches.iter().cloned())
+            .collect();
 
         Snapshot {
             initialized,
@@ -378,9 +421,12 @@ impl Loader {
             layout,
             sketches,
             files,
+            orphans,
             diagnostics,
             changesets,
             view,
+            index: index.into_iter().collect(),
+            symbol_files,
         }
     }
 }
@@ -495,21 +541,34 @@ fn index_files(root: &Path) -> Vec<String> {
     out
 }
 
+/// All folders of the repo not ignored by git (absolute), except `.git` and `.viz`:
+/// the ones the server watches for live activity.
+pub fn index_dirs(root: &Path) -> Vec<PathBuf> {
+    let walker = ignore::WalkBuilder::new(root)
+        .hidden(false)
+        .filter_entry(|e| e.file_name() != ".git" && e.file_name() != VIZ_DIR)
+        .build();
+    walker
+        .flatten()
+        .filter(|e| e.file_type().is_some_and(|t| t.is_dir()))
+        .map(|e| e.into_path())
+        .collect()
+}
+
 fn resolve_files(
     root: &Path,
+    index: &[String],
     arch: &Architecture,
     skip_warnings: &HashSet<&str>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> BTreeMap<String, Vec<ResolvedFile>> {
-    let mut index: Option<Vec<String>> = None;
     let mut out = BTreeMap::new();
 
     for c in &arch.components {
         let mut resolved = Vec::new();
         for f in &c.files {
             let pattern = f.path().trim_start_matches("./").to_string();
-            let matches = if is_glob(&pattern) {
-                let index = index.get_or_insert_with(|| index_files(root));
+            let matches: Vec<String> = if is_glob(&pattern) {
                 match GlobBuilder::new(&pattern).literal_separator(true).build() {
                     Ok(glob) => {
                         let m = glob.compile_matcher();
@@ -528,7 +587,6 @@ fn resolve_files(
                 if abs.is_file() {
                     vec![pattern.clone()]
                 } else if abs.is_dir() {
-                    let index = index.get_or_insert_with(|| index_files(root));
                     let prefix = format!("{}/", pattern.trim_end_matches('/'));
                     index
                         .iter()
@@ -548,13 +606,158 @@ fn resolve_files(
                     ),
                 ));
             }
+            let symbol = f.symbol().map(str::to_string);
+            let location = symbol
+                .as_deref()
+                .and_then(|s| locate_symbol(root, &matches, s));
+            if let Some(s) = &symbol
+                && location.is_none()
+                && matches.iter().any(|m| symbols::supported(Path::new(m)))
+                && !skip_warnings.contains(c.id.as_str())
+            {
+                diagnostics.push(warning(
+                    ARCHITECTURE_FILE,
+                    format!("broken link: symbol '{s}' not found in '{pattern}' (component '{}')", c.id),
+                ));
+            }
             resolved.push(ResolvedFile {
                 pattern,
-                symbol: f.symbol().map(str::to_string),
+                symbol,
                 matches,
+                location,
             });
         }
         out.insert(c.id.clone(), resolved);
     }
     out
+}
+
+/// First definition of `symbol` among the given files.
+fn locate_symbol(root: &Path, files: &[String], symbol: &str) -> Option<SymbolLocation> {
+    files.iter().find_map(|f| {
+        let outline = symbols::outline(&root.join(f))?;
+        let s = symbols::find(&outline, symbol)?;
+        Some(SymbolLocation {
+            path: f.clone(),
+            line: s.line,
+            end_line: s.end_line,
+        })
+    })
+}
+
+// ---------------------------------------------------------------------------
+// orphan files
+// ---------------------------------------------------------------------------
+
+/// Extensions of source code files: by default only these must belong to a component.
+const SOURCE_EXTENSIONS: &[&str] = &[
+    "rs", "py", "pyi", "js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts", "go", "java", "kt",
+    "kts", "scala", "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "cu", "cuh", "cs", "fs", "rb",
+    "php", "swift", "m", "mm", "lua", "r", "jl", "sh", "bash", "zsh", "ps1", "sql", "vue",
+    "svelte", "dart", "ex", "exs", "erl", "hs", "ml", "clj", "zig", "nim", "proto",
+];
+
+/// Above this number of orphans, diagnostics are grouped by folder.
+const MAX_ORPHAN_DIAGNOSTICS: usize = 10;
+
+/// Which files must belong to a component, from `check` in config.yaml.
+pub struct OrphanRules {
+    ignore: GlobSet,
+    include: GlobSet,
+}
+
+impl OrphanRules {
+    pub fn new(check: &CheckConfig, diagnostics: &mut Vec<Diagnostic>) -> Self {
+        let mut build = |patterns: &[String], what: &str| {
+            let mut b = GlobSetBuilder::new();
+            for p in patterns {
+                let p = p.trim_start_matches("./").trim_end_matches('/');
+                // Like .gitignore: a pattern without `/` matches at any depth; a folder
+                // matches everything inside it.
+                let mut variants = vec![p.to_string(), format!("{p}/**")];
+                if !p.contains('/') {
+                    variants.push(format!("**/{p}"));
+                    variants.push(format!("**/{p}/**"));
+                }
+                for v in variants {
+                    match GlobBuilder::new(&v).literal_separator(true).build() {
+                        Ok(g) => {
+                            b.add(g);
+                        }
+                        Err(e) => {
+                            diagnostics.push(error(CONFIG_FILE, format!("invalid {what} glob '{p}': {e}")));
+                            break;
+                        }
+                    }
+                }
+            }
+            b.build().unwrap_or_else(|_| GlobSet::empty())
+        };
+        Self {
+            ignore: build(&check.ignore, "check.ignore"),
+            include: build(&check.include, "check.include"),
+        }
+    }
+
+    /// True if `rel` must belong to some component.
+    pub fn applies(&self, rel: &str) -> bool {
+        if rel.starts_with(".viz/") || self.ignore.is_match(rel) {
+            return false;
+        }
+        let ext = Path::new(rel)
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase());
+        ext.is_some_and(|e| SOURCE_EXTENSIONS.contains(&e.as_str())) || self.include.is_match(rel)
+    }
+}
+
+fn find_orphans(
+    index: &[String],
+    files: &BTreeMap<String, Vec<ResolvedFile>>,
+    check: &CheckConfig,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Vec<String> {
+    let rules = OrphanRules::new(check, diagnostics);
+    let linked: HashSet<&str> = files
+        .values()
+        .flatten()
+        .flat_map(|f| f.matches.iter().map(String::as_str))
+        .collect();
+    let orphans: Vec<String> = index
+        .iter()
+        .filter(|p| !linked.contains(p.as_str()) && rules.applies(p))
+        .cloned()
+        .collect();
+
+    const HINT: &str = "add it to the `files` of a component (with a proposal) or to `check.ignore`";
+    if orphans.len() <= MAX_ORPHAN_DIAGNOSTICS {
+        for o in &orphans {
+            diagnostics.push(warning(o, format!("orphan file: it belongs to no component; {HINT}")));
+        }
+    } else {
+        let mut by_dir: BTreeMap<&str, usize> = BTreeMap::new();
+        for o in &orphans {
+            let dir = o.rsplit_once('/').map(|(d, _)| d).unwrap_or(".");
+            *by_dir.entry(dir).or_default() += 1;
+        }
+        for (dir, n) in by_dir {
+            diagnostics.push(warning(
+                &format!("{dir}/"),
+                format!(
+                    "{n} orphan {}: {}; {HINT}",
+                    if n == 1 { "file" } else { "files" },
+                    orphans
+                        .iter()
+                        .filter(|o| o.rsplit_once('/').map(|(d, _)| d).unwrap_or(".") == dir)
+                        .take(5)
+                        .map(|o| o.rsplit('/').next().unwrap_or(o))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                        + if n > 5 { ", …" } else { "" }
+                ),
+            ));
+        }
+    }
+    orphans
 }

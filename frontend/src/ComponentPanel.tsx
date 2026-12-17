@@ -1,20 +1,27 @@
-import type { Component, Snapshot } from "./api";
+import type { Activity, Component, ResolvedFile, Snapshot } from "./api";
 import { MARK_STYLE, STATUS_LABEL } from "./diagram";
+import type { PreviewTarget } from "./FilePreview";
 
 interface Props {
   component: Component;
   project: Snapshot;
+  /** Recent changes to the files of this component, newest first. */
+  activity: Activity[];
   onClose: () => void;
   onSelectComponent: (id: string) => void;
-  onPreview: (path: string) => void;
+  onPreview: (target: PreviewTarget) => void;
   onOpen: (path: string, line?: number) => void;
   onShowProposals: () => void;
 }
+
+const MAX_ACTIVITY = 10;
+const ACTIVITY_SIGN = { created: "+", modified: "~", deleted: "−" } as const;
 
 /** Right sidebar with the details of the selected component. */
 export function ComponentPanel({
   component,
   project,
+  activity,
   onClose,
   onSelectComponent,
   onPreview,
@@ -77,7 +84,7 @@ export function ComponentPanel({
                   {f.symbol && <span className="pviz-symbol">::{f.symbol}</span>}
                 </div>
               ) : f.matches.length === 1 && f.matches[0] === f.pattern ? (
-                <FileRow path={f.pattern} symbol={f.symbol} onPreview={onPreview} onOpen={onOpen} />
+                <FileRow path={f.pattern} file={f} onPreview={onPreview} onOpen={onOpen} />
               ) : (
                 <>
                   <div className="pviz-glob">
@@ -86,7 +93,7 @@ export function ComponentPanel({
                   <ul>
                     {f.matches.map((m) => (
                       <li key={m}>
-                        <FileRow path={m} symbol={f.symbol} onPreview={onPreview} onOpen={onOpen} />
+                        <FileRow path={m} file={f} onPreview={onPreview} onOpen={onOpen} />
                       </li>
                     ))}
                   </ul>
@@ -96,6 +103,27 @@ export function ComponentPanel({
           ))}
         </ul>
       </section>
+
+      {activity.length > 0 && (
+        <section>
+          <h3>Recent activity</h3>
+          <ul className="pviz-activity">
+            {activity.slice(0, MAX_ACTIVITY).map((a, i) => (
+              <li key={i} title={`${a.kind} at ${new Date(a.at).toLocaleString()}`}>
+                <span className={`pviz-activity-kind ${a.kind}`}>{ACTIVITY_SIGN[a.kind]}</span>
+                {a.kind === "deleted" ? (
+                  <span className="pviz-link">{a.path}</span>
+                ) : (
+                  <button className="pviz-link" onClick={() => onPreview({ path: a.path })}>
+                    {a.path}
+                  </button>
+                )}
+                <time>{formatTime(a.at)}</time>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {(incoming.length > 0 || outgoing.length > 0) && (
         <section>
@@ -145,24 +173,42 @@ export function ComponentPanel({
 
 function FileRow({
   path,
-  symbol,
+  file,
   onPreview,
   onOpen,
 }: {
   path: string;
-  symbol: string | null;
-  onPreview: (p: string) => void;
-  onOpen: (p: string) => void;
+  file: ResolvedFile;
+  onPreview: (t: PreviewTarget) => void;
+  onOpen: (p: string, line?: number) => void;
 }) {
+  const symbol = file.symbol;
+  const loc = file.location?.path === path ? file.location : null;
+  const missing = symbol && !file.location;
   return (
     <div className="pviz-file">
-      <button className="pviz-file-name" onClick={() => onPreview(path)} title="Preview">
+      <button
+        className={`pviz-file-name ${missing ? "broken" : ""}`}
+        onClick={() => onPreview({ path, line: loc?.line, endLine: loc?.end_line })}
+        title={missing ? `Symbol '${symbol}' not found` : "Preview"}
+      >
         {path}
         {symbol && <span className="pviz-symbol">::{symbol}</span>}
+        {loc && <span className="pviz-line-ref">:{loc.line}</span>}
+        {missing && " ⚠"}
       </button>
-      <button className="pviz-small-button" onClick={() => onOpen(path)} title="Open in editor">
+      <button className="pviz-small-button" onClick={() => onOpen(path, loc?.line)} title="Open in editor">
         Open
       </button>
     </div>
   );
+}
+
+function formatTime(iso: string) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  const sameDay = d.toDateString() === new Date().toDateString();
+  return d.toLocaleString("en-GB", sameDay
+    ? { hour: "2-digit", minute: "2-digit", second: "2-digit" }
+    : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }

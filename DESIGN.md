@@ -1,6 +1,6 @@
 # ProjectVisualizer (`pviz`) — Design
 
-> Status: phases 0, 1 and 2 implemented (see §7). Last updated: 2026-12-16
+> Status: phases 0–3 implemented (see §7). Last updated: 2026-12-17
 
 ## 1. Goal
 
@@ -231,7 +231,7 @@ Visual diff of open changesets:
 | `update_changeset(id, operations?, status?)` | refine or advance a proposal |
 | `wait_for_approval(id, timeout)` | blocks until the user approves/rejects (with timeout) |
 | `complete_changeset(id)` | `done` + merge into `architecture.yaml` |
-| `check_consistency()` | orphan files, broken links, changesets left `in_progress` |
+| `check_consistency()` | orphan files, broken links (files and symbols), changesets left `in_progress` |
 | `list_runs(component?)` / `get_run_summary(id)` | experiment results |
 
 If `wait_for_approval` times out, the agent stops and asks the user to approve in the UI.
@@ -306,7 +306,7 @@ Runs are linked to components through `runs:` (glob on the W&B name/group/tag) o
 | ✅ **0 — Foundations** | repo structure, `.viz/` formats (with JSON Schema), `pviz init` |
 | ✅ **1 — Viewer** | `pviz serve`, watcher + WebSocket, Excalidraw + ELK rendering, `layout.json`, sidebar with files and "open in editor", homepage |
 | ✅ **2 — Agent loop** | `pviz mcp`, changesets + visual diff, approval panel, `approval` modes, generation of instructions/MCP config/hooks |
-| **3 — Consistency and canvas** | orphan files, live activity, proposals from the canvas, symbols via tree-sitter |
+| ✅ **3 — Consistency and canvas** | orphan files, live activity, proposals from the canvas, symbols via tree-sitter |
 | **4 — Experiments** | W&B adapter (local + API), live charts, run comparison, `pviz-jsonl` |
 | **5 — Extras** | architecture timeline from git, CSV/TensorBoard adapters, Tauri packaging |
 
@@ -321,8 +321,25 @@ Runs are linked to components through `runs:` (glob on the W&B name/group/tag) o
   refuses folders that are not git repos) and then `set_architecture` (only if the architecture
   is empty). In repos that are not initialized, the tools reply that they should be ignored.
   The project root is, in order: `--root`, the MCP *roots* sent by the client, the current folder.
-- `pviz check` (phase 2) checks errors, broken links and proposals left `in_progress`;
-  orphan files come with phase 3.
+- `pviz check` checks errors, broken links (files and symbols), orphan files and proposals left
+  `in_progress`. `--hook` reads the Claude Code event: `PostToolUse` checks only the edited file
+  (exit 2 if it is an orphan), `Stop` the whole project.
+- **Orphan files**: only *source* files (by extension) not ignored by git must belong to a
+  component; docs/configs/data only if listed in `check.include`; `check.ignore` excludes
+  (gitignore-like patterns). Files of components in open proposals are not orphans. Above 10
+  orphans, warnings are grouped by folder.
+- **Live activity**: the server watches every folder not ignored by git non-recursively (a
+  recursive watch on the root would include `target/`, `node_modules/`...), adding new folders
+  as they appear. Changes are sent as `activity` WebSocket messages (with a backlog for new
+  clients); the snapshot is reloaded only when files are created/deleted or a file linked by
+  symbol changes.
+- **Symbols**: tree-sitter grammars for Rust, Python, JS/TS(X) and Go, compiled into the
+  binary. A symbol is `name`, `Parent.name` or `Parent::name`; a symbol not found in a
+  supported file is a broken link.
+- **Canvas proposals**: the conversion of the drawing into operations happens in the frontend
+  (which knows Excalidraw bindings); the server validates them against the diagram as shown
+  (including open proposals) and stores a `draft` changeset with the original elements in
+  `sketch` (omitted from `get_changeset` for the agent).
 - **Readability**: agents are asked for short labels (details go in `description`) and an
   overview of 5–20 components; the layout reserves room for edge labels, picks the orientation
   that fits the window, and `ui.spacing` scales all distances.

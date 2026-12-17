@@ -18,6 +18,9 @@ const edgeElementId = (i: number) => `pviz:e:${i}`;
 const groupElementId = (id: string) => `pviz:g:${id}`;
 const groupLabelId = (id: string) => `pviz:gl:${id}`;
 const badgeId = (id: string) => `pviz:b:${id}`;
+const ACTIVITY_PREFIX = "pviz:a:";
+const activityId = (id: string) => `${ACTIVITY_PREFIX}${id}`;
+export const isActivityElement = (el: { id: string }) => el.id.startsWith(ACTIVITY_PREFIX);
 
 /** Look of the elements touched by an open changeset. */
 export const MARK_STYLE = {
@@ -112,6 +115,7 @@ export interface Box {
   y: number;
   width: number;
   height: number;
+  shape: Shape;
 }
 
 export interface DiagramResult {
@@ -280,7 +284,7 @@ export async function buildDiagram(view: Overlay, layout: Layout, config: Config
   const boxes: Record<string, Box> = {};
   for (const c of components) {
     const pos = layout.nodes[c.id] ?? auto.positions[c.id] ?? { x: 0, y: 0 };
-    boxes[c.id] = { x: pos.x, y: pos.y, ...sizes[c.id] };
+    boxes[c.id] = { x: pos.x, y: pos.y, ...sizes[c.id], shape: styles[c.id].shape };
   }
 
   const skeletons: ExcalidrawElementSkeleton[] = [];
@@ -334,7 +338,10 @@ export async function buildDiagram(view: Overlay, layout: Layout, config: Config
     skeletons.push({
       type: shape,
       id: componentElementId(c.id),
-      ...b,
+      x: b.x,
+      y: b.y,
+      width: b.width,
+      height: b.height,
       backgroundColor: color,
       fillStyle: "solid",
       strokeColor: "#1e1e1e",
@@ -401,6 +408,38 @@ export async function buildDiagram(view: Overlay, layout: Layout, config: Config
 
   const elements = convertToExcalidrawElements(skeletons, { regenerateIds: false });
   return { elements: elements as ExcalidrawElement[], boxes };
+}
+
+const GLOW_PAD = 10;
+
+/**
+ * Halo behind the boxes whose files were just changed (live activity). Locked and not
+ * part of the diagram: kept separately so it can change without a new layout.
+ */
+export function activityElements(boxes: Record<string, Box>, active: Iterable<string>): ExcalidrawElement[] {
+  const skeletons: ExcalidrawElementSkeleton[] = [];
+  for (const id of active) {
+    const b = boxes[id];
+    if (!b) continue;
+    skeletons.push({
+      type: b.shape,
+      id: activityId(id),
+      x: b.x - GLOW_PAD,
+      y: b.y - GLOW_PAD,
+      width: b.width + GLOW_PAD * 2,
+      height: b.height + GLOW_PAD * 2,
+      backgroundColor: "#ffd43b",
+      fillStyle: "solid",
+      strokeColor: "#fab005",
+      strokeWidth: 2,
+      roughness: 0,
+      opacity: 55,
+      roundness: b.shape === "rectangle" ? { type: 3 } : null,
+      locked: true,
+      customData: { pviz: { type: "activity", id } },
+    });
+  }
+  return convertToExcalidrawElements(skeletons, { regenerateIds: false }) as ExcalidrawElement[];
 }
 
 /**

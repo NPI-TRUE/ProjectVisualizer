@@ -110,6 +110,12 @@ function ChangesetCard({
         {cs.created && ` · ${formatDate(cs.created)}`}
       </div>
       {!compact && cs.note && <p className="pviz-cs-note">{cs.note}</p>}
+      {cs.origin === "canvas" && cs.status === "draft" && (
+        <p className="pviz-hint">
+          Ask your agent to “implement the proposals”: it completes ids, kinds and files, then submits it for
+          approval.
+        </p>
+      )}
       {!compact && (
         <ul className="pviz-ops">
           {cs.operations.map((op, i) => (

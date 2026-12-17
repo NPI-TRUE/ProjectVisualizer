@@ -53,6 +53,16 @@ export interface ResolvedFile {
   pattern: string;
   symbol: string | null;
   matches: string[];
+  /** Where `symbol` is defined, if found. */
+  location: { path: string; line: number; end_line: number } | null;
+}
+
+export interface SymbolInfo {
+  name: string;
+  kind: string;
+  parent?: string;
+  line: number;
+  end_line: number;
 }
 
 export interface Diagnostic {
@@ -83,6 +93,8 @@ export interface Changeset {
   updated?: string;
   review?: { decision: "approve" | "reject"; note?: string; at?: string };
   operations: Operation[];
+  /** Canvas proposals: the elements drawn by the user. */
+  sketch?: unknown[];
 }
 
 export interface Mark {
@@ -112,18 +124,38 @@ export interface Snapshot {
   layout: Layout;
   sketches: { elements?: unknown[]; files?: Record<string, unknown> };
   files: Record<string, ResolvedFile[]>;
+  /** Source files that belong to no component. */
+  orphans: string[];
   diagnostics: Diagnostic[];
   changesets: Changeset[];
   view: Overlay;
 }
 
-export type ChangedPart = "all" | "config" | "architecture" | "layout" | "sketches" | "changesets";
+export type ChangedPart = "all" | "config" | "architecture" | "layout" | "sketches" | "changesets" | "files";
 
 export interface ProjectMessage {
   type: "project";
   changed: ChangedPart[];
   project: Snapshot;
 }
+
+/** A file of the repo changed on disk. */
+export interface Activity {
+  path: string;
+  kind: "created" | "modified" | "deleted";
+  /** Components (including proposed ones) the file belongs to. */
+  components: string[];
+  at: string;
+}
+
+export interface ActivityMessage {
+  type: "activity";
+  events: Activity[];
+  /** True for the backlog sent on connection (not live). */
+  history: boolean;
+}
+
+export type ServerMessage = ProjectMessage | ActivityMessage;
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -152,14 +184,18 @@ export const api = {
       "GET",
       `/api/file?path=${encodeURIComponent(path)}`,
     ),
+  symbols: (path: string) =>
+    request<{ path: string; symbols: SymbolInfo[] | null }>("GET", `/api/symbols?path=${encodeURIComponent(path)}`),
   open: (path: string, line?: number) => request<void>("POST", "/api/open", { path, line }),
+  canvasProposal: (body: { title: string; note?: string; operations: Operation[]; elements: unknown[] }) =>
+    request<{ id: string }>("POST", "/api/changesets/canvas", body),
   review: (id: string, decision: "approve" | "reject", note?: string) =>
     request<Snapshot>("POST", `/api/changesets/${encodeURIComponent(id)}/review`, { decision, note }),
 };
 
 /** WebSocket with automatic reconnection. */
 export function connect(
-  onMessage: (msg: ProjectMessage) => void,
+  onMessage: (msg: ServerMessage) => void,
   onStatus: (connected: boolean) => void,
 ): () => void {
   let ws: WebSocket | null = null;

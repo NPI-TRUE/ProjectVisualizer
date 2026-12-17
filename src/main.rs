@@ -4,6 +4,7 @@ mod mcp;
 mod model;
 mod project;
 mod server;
+mod symbols;
 
 use std::path::PathBuf;
 
@@ -43,11 +44,15 @@ enum Cmd {
         #[arg(long)]
         root: Option<PathBuf>,
     },
-    /// Check the schema's consistency (errors, broken links, proposals in progress).
+    /// Check the schema's consistency (errors, broken links, orphan files, proposals in progress).
     Check {
         /// Claude Code hook mode: reads the event from stdin, exits with 2 on problems.
+        /// `PostToolUse` events check only the edited file, `Stop` events the whole project.
         #[arg(long)]
         hook: bool,
+        /// Check only this file: does it belong to a component?
+        #[arg(long)]
+        file: Option<PathBuf>,
         #[arg(long)]
         root: Option<PathBuf>,
     },
@@ -207,17 +212,40 @@ async fn main() -> Result<()> {
             println!("\nNow, in any repo, just tell the agent: \"initialize pviz\".");
             Ok(())
         }
-        Some(Cmd::Check { hook, root }) => {
+        Some(Cmd::Check { hook, file, root }) => {
             let root = resolve_root(root)?;
+            let mut file = file;
             if hook {
-                // Claude Code Stop hook: avoid loops when the agent is already
-                // continuing because of this hook.
                 let mut input = String::new();
                 let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut input);
                 let event: serde_json::Value = serde_json::from_str(&input).unwrap_or_default();
+                // Stop hook: avoid loops when the agent is already continuing because of it.
                 if event["stop_hook_active"].as_bool() == Some(true) {
                     return Ok(());
                 }
+                // PostToolUse on Edit/Write: check only the edited file.
+                let edited = event["tool_input"]["file_path"]
+                    .as_str()
+                    .or_else(|| event["tool_input"]["notebook_path"].as_str());
+                if let Some(p) = edited {
+                    file = Some(PathBuf::from(p));
+                } else if event["hook_event_name"].as_str() == Some("PostToolUse") {
+                    return Ok(());
+                }
+            }
+            if let Some(file) = file {
+                if let Some(problem) = mcp::check_file(&root, &file) {
+                    if hook {
+                        eprintln!("pviz: {problem}");
+                        std::process::exit(2);
+                    }
+                    println!("{problem}");
+                    std::process::exit(1);
+                }
+                if !hook {
+                    println!("No problems with {}.", file.display());
+                }
+                return Ok(());
             }
             let (report, problems) = mcp::check_report(&root);
             if hook {

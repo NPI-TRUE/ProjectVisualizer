@@ -128,7 +128,14 @@
       "type": "object",
       "properties": {
         "ignore": {
-          "description": "Glob patterns of files that don't need to belong to any component.",
+          "description": "Glob patterns of files that don't need to belong to any component.\nPatterns without `/` match at any depth (like `.gitignore`).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "include": {
+          "description": "Extra glob patterns of files that must belong to a component. By default only\nsource code files are checked (not docs, configs or data).",
           "type": "array",
           "items": {
             "type": "string"

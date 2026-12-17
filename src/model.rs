@@ -91,8 +91,13 @@ pub enum Shape {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct CheckConfig {
     /// Glob patterns of files that don't need to belong to any component.
+    /// Patterns without `/` match at any depth (like `.gitignore`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ignore: Vec<String>,
+    /// Extra glob patterns of files that must belong to a component. By default only
+    /// source code files are checked (not docs, configs or data).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub include: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

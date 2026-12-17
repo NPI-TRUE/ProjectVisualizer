@@ -513,6 +513,7 @@ body,
 .pviz-cs-note {
   margin: 8px 0 0;
   line-height: 1.4;
+  white-space: pre-wrap;
 }
 .pviz-cs-review {
   margin: 8px 0 0;
@@ -649,4 +650,177 @@ body,
 }
 .pviz-panel details[open] summary::before {
   content: "▾ ";
+}
+
+/* ---------- symbol outline (file preview) ---------- */
+
+.pviz-preview-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.pviz-preview-body .pviz-code {
+  min-width: 0;
+}
+.pviz-outline {
+  width: 220px;
+  flex-shrink: 0;
+  overflow: auto;
+  padding: 8px 0;
+  border-right: 1px solid var(--pviz-border);
+  font-size: 0.82rem;
+}
+.pviz-outline-item {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 2px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: "Cascadia", ui-monospace, monospace;
+}
+.pviz-outline-item.nested {
+  padding-left: 24px;
+}
+.pviz-outline-item:hover {
+  background: var(--pviz-hover);
+}
+.pviz-outline-item.active {
+  color: var(--pviz-accent);
+  font-weight: 600;
+}
+.pviz-kind {
+  display: inline-flex;
+  justify-content: center;
+  width: 1.2em;
+  flex-shrink: 0;
+  color: var(--pviz-muted);
+  font-weight: 700;
+}
+.pviz-kind.kind-function,
+.pviz-kind.kind-method {
+  color: #7048e8;
+}
+.pviz-kind.kind-class,
+.pviz-kind.kind-struct,
+.pviz-kind.kind-interface,
+.pviz-kind.kind-trait {
+  color: #e8590c;
+}
+.pviz-code-line.highlight {
+  background: rgba(255, 212, 59, 0.28);
+}
+.pviz-line-ref {
+  color: var(--pviz-muted);
+  font-size: 0.75rem;
+  margin-left: 4px;
+}
+
+/* ---------- canvas proposal dialog ---------- */
+
+.pviz-dialog {
+  width: min(520px, 92vw);
+  height: auto;
+  max-height: 86vh;
+}
+.pviz-dialog-body {
+  padding: 12px 16px;
+  overflow: auto;
+  font-size: 0.9rem;
+}
+.pviz-dialog-body label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+.pviz-dialog-body input,
+.pviz-dialog-body textarea {
+  box-sizing: border-box;
+  width: 100%;
+  font-family: var(--pviz-ui-font);
+  font-size: 0.9rem;
+  font-weight: 400;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--pviz-border);
+  background: var(--pviz-bg);
+  color: var(--pviz-fg);
+  resize: vertical;
+}
+.pviz-dialog-body h3 {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--pviz-muted);
+  margin: 14px 0 4px;
+}
+.pviz-dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--pviz-border);
+}
+.pviz-hint {
+  color: var(--pviz-muted);
+  font-size: 0.8rem;
+  margin: 8px 0 0;
+  line-height: 1.4;
+}
+.pviz-hint.warning {
+  color: #e8590c;
+}
+.pviz-op-sign.added {
+  color: #2f9e44;
+}
+
+/* ---------- live activity ---------- */
+
+.pviz-activity {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.8rem;
+}
+.pviz-activity li {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  padding: 2px 0;
+}
+.pviz-activity .pviz-activity-kind {
+  width: 1em;
+  font-weight: 700;
+}
+.pviz-activity .created {
+  color: #2f9e44;
+}
+.pviz-activity .modified {
+  color: #f08c00;
+}
+.pviz-activity .deleted {
+  color: #e03131;
+}
+.pviz-activity time {
+  margin-left: auto;
+  color: var(--pviz-muted);
+  white-space: nowrap;
+}
+.pviz-activity .pviz-link {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pviz-chip-button.propose {
+  white-space: nowrap;
+  color: #2f9e44;
+  box-shadow: 0 0 0 2px #2f9e44, var(--pviz-shadow);
 }

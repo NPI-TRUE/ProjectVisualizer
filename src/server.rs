@@ -1,6 +1,7 @@
-//! `pviz serve`: HTTP + WebSocket server for the UI, with a file watcher on `.viz/`.
+//! `pviz serve`: HTTP + WebSocket server for the UI, with a file watcher on `.viz/` and on
+//! the repo (live activity: which components the agent is touching).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
@@ -21,7 +22,7 @@ use notify_debouncer_mini::{DebounceEventResult, DebouncedEventBatch, new_deboun
 use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, mpsc};
 
-use crate::changeset::{self, Decision, Review, Status};
+use crate::changeset::{self, Changeset, Decision, Operation, Origin, Review, Status};
 use crate::model::{ApprovalMode, Layout};
 use crate::project::{self, Loader, Snapshot};
 
@@ -39,8 +40,31 @@ struct AppState {
     /// Hash of the content pviz itself last wrote to each file, to ignore our own
     /// writes in the watcher (otherwise every layout save would bounce back to the UI).
     own_writes: Mutex<HashMap<PathBuf, u64>>,
+    /// Recent file changes in the repo, sent to clients when they connect.
+    activity: Mutex<VecDeque<Activity>>,
     port: u16,
 }
+
+/// A file of the repo changed on disk (by an agent, the editor, git...).
+#[derive(Debug, Clone, Serialize)]
+struct Activity {
+    path: String,
+    kind: ActivityKind,
+    /// Components (including proposed ones) the file belongs to.
+    components: Vec<String>,
+    /// RFC 3339.
+    at: String,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum ActivityKind {
+    Created,
+    Modified,
+    Deleted,
+}
+
+const ACTIVITY_HISTORY: usize = 200;
 
 type Shared = Arc<AppState>;
 
@@ -117,6 +141,7 @@ pub async fn serve(root: PathBuf, opts: ServeOptions) -> Result<()> {
         snapshot: Mutex::new(snapshot),
         tx,
         own_writes: Mutex::new(HashMap::new()),
+        activity: Mutex::new(VecDeque::new()),
         port,
     });
 
@@ -129,7 +154,9 @@ pub async fn serve(root: PathBuf, opts: ServeOptions) -> Result<()> {
         .route("/api/layout", put(put_layout))
         .route("/api/sketches", put(put_sketches))
         .route("/api/changesets/{id}/review", post(post_review))
+        .route("/api/changesets/canvas", post(post_canvas_proposal))
         .route("/api/file", get(get_file))
+        .route("/api/symbols", get(get_symbols))
         .route("/api/open", post(post_open))
         .route("/api/ws", get(ws_handler))
         .fallback(static_handler)
@@ -224,10 +251,11 @@ fn spawn_watcher(state: Shared, root: PathBuf) -> Result<()> {
         },
     )?;
 
-    // The root is watched (non recursively) to notice when `.viz/` gets created.
-    debouncer
-        .watcher()
-        .watch(&root, RecursiveMode::NonRecursive)?;
+    // Every folder of the repo not ignored by git is watched non recursively (watching the
+    // root recursively would also cover target/, node_modules/...). The root itself is
+    // among them, so the creation of `.viz/` is noticed too.
+    let mut watched: HashSet<PathBuf> = HashSet::new();
+    watch_repo_dirs(&mut debouncer, &root, &mut watched);
     let mut viz_watched = false;
     if viz.is_dir() {
         debouncer.watcher().watch(&viz, RecursiveMode::Recursive)?;
@@ -235,6 +263,9 @@ fn spawn_watcher(state: Shared, root: PathBuf) -> Result<()> {
     }
 
     tokio::spawn(async move {
+        // Paths that turned out to be ignored by git: no reload for them anymore.
+        let mut ignored: HashSet<String> = HashSet::new();
+        let git = root.join(".git");
         while let Some(paths) = ev_rx.recv().await {
             if !viz_watched && viz.is_dir() {
                 if debouncer.watcher().watch(&viz, RecursiveMode::Recursive).is_ok() {
@@ -244,12 +275,22 @@ fn spawn_watcher(state: Shared, root: PathBuf) -> Result<()> {
             }
 
             let mut changed = BTreeSet::new();
+            let mut repo_files: Vec<(PathBuf, String)> = Vec::new();
             for path in paths {
                 if path == viz {
                     changed.insert("all");
                     continue;
                 }
                 if !path.starts_with(&viz) {
+                    if path.starts_with(&git) || path == root {
+                        continue;
+                    }
+                    if let Ok(rel) = path.strip_prefix(&root) {
+                        let rel = rel.to_string_lossy().replace('\\', "/");
+                        if !rel.ends_with(".pviz-tmp") && !ignored.contains(&rel) {
+                            repo_files.push((path.clone(), rel));
+                        }
+                    }
                     continue;
                 }
                 let in_changesets = path.parent() == Some(changesets_dir.as_path())
@@ -267,20 +308,107 @@ fn spawn_watcher(state: Shared, root: PathBuf) -> Result<()> {
                 }
                 changed.insert(part);
             }
-            if changed.is_empty() {
-                continue;
+
+            // Repo files: new folders get watched; created / deleted files and files linked
+            // by symbol change the snapshot (orphans, broken links, symbol lines).
+            let before = state.snapshot.lock().unwrap().clone();
+            let mut events = Vec::new();
+            let mut new_dirs = Vec::new();
+            for (path, rel) in repo_files {
+                if path.is_dir() {
+                    if !watched.contains(&path) {
+                        new_dirs.push((path, rel));
+                    }
+                    continue;
+                }
+                let kind = match (path.exists(), before.index.contains(&rel)) {
+                    (true, true) => ActivityKind::Modified,
+                    (true, false) => ActivityKind::Created,
+                    (false, true) => ActivityKind::Deleted,
+                    (false, false) => continue,
+                };
+                if !matches!(kind, ActivityKind::Modified) || before.symbol_files.contains(&rel) {
+                    changed.insert("files");
+                }
+                events.push((rel, kind));
             }
-            let snap = state.reload();
-            let changed: Vec<&str> = if changed.contains("all") {
-                vec!["all"]
+            if !new_dirs.is_empty() {
+                watch_repo_dirs(&mut debouncer, &root, &mut watched);
+                for (path, rel) in new_dirs {
+                    if watched.contains(&path) {
+                        changed.insert("files");
+                    } else {
+                        ignored.insert(rel); // e.g. target/: ignored by git
+                    }
+                }
+            }
+
+            let snap = if changed.is_empty() {
+                before.clone()
             } else {
-                changed.into_iter().collect()
+                state.reload()
             };
-            tracing::info!("changed: {}", changed.join(", "));
-            state.broadcast(&changed, &snap);
+
+            let now = changeset::now();
+            let activity: Vec<Activity> = events
+                .into_iter()
+                .filter_map(|(rel, kind)| {
+                    let (components, known) = match kind {
+                        ActivityKind::Deleted => (before.components_of(&rel), true),
+                        _ => (snap.components_of(&rel), snap.index.contains(&rel)),
+                    };
+                    if !known {
+                        ignored.insert(rel);
+                        return None;
+                    }
+                    Some(Activity { path: rel, kind, components, at: now.clone() })
+                })
+                .collect();
+
+            if !changed.is_empty() {
+                let changed: Vec<&str> = if changed.contains("all") {
+                    vec!["all"]
+                } else {
+                    changed.into_iter().collect()
+                };
+                tracing::info!("changed: {}", changed.join(", "));
+                state.broadcast(&changed, &snap);
+            }
+            if !activity.is_empty() {
+                {
+                    let mut log = state.activity.lock().unwrap();
+                    for a in &activity {
+                        log.push_back(a.clone());
+                    }
+                    while log.len() > ACTIVITY_HISTORY {
+                        log.pop_front();
+                    }
+                }
+                let msg = serde_json::json!({ "type": "activity", "events": activity, "history": false });
+                let _ = state.tx.send(msg.to_string());
+            }
         }
     });
     Ok(())
+}
+
+/// Adds a non-recursive watch on every repo folder not watched yet.
+fn watch_repo_dirs<W: notify_debouncer_mini::notify::Watcher>(
+    debouncer: &mut notify_debouncer_mini::Debouncer<W>,
+    root: &Path,
+    watched: &mut HashSet<PathBuf>,
+) {
+    let mut dirs = project::index_dirs(root);
+    if !dirs.iter().any(|d| d == root) {
+        dirs.push(root.to_path_buf());
+    }
+    for dir in dirs {
+        if !watched.contains(&dir)
+            && debouncer.watcher().watch(&dir, RecursiveMode::NonRecursive).is_ok()
+        {
+            watched.insert(dir);
+        }
+    }
 }
 
 fn is_own_write(state: &Shared, path: &Path) -> bool {
@@ -382,6 +510,60 @@ async fn post_review(
     Ok(Json(snap))
 }
 
+#[derive(Deserialize)]
+struct CanvasProposalRequest {
+    title: String,
+    note: Option<String>,
+    operations: Vec<Operation>,
+    /// The selected Excalidraw elements, stored as they are.
+    elements: serde_json::Value,
+}
+
+/// Creates a `draft` changeset from elements drawn on the canvas. The agent refines it
+/// (ids, kinds, files) and submits it for approval.
+async fn post_canvas_proposal(
+    State(state): State<Shared>,
+    Json(req): Json<CanvasProposalRequest>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let root = state.root();
+    if !project::viz_dir(&root).is_dir() {
+        return Err(bad_request("pviz is not initialized"));
+    }
+    let title = req.title.trim();
+    if title.is_empty() {
+        return Err(bad_request("the proposal needs a title"));
+    }
+    if req.operations.is_empty() {
+        return Err(bad_request(
+            "nothing to propose: draw boxes with a text inside, or arrows between boxes",
+        ));
+    }
+    // Checked against the diagram as shown (with the open proposals), since the drawing
+    // may connect to components that are only proposed.
+    let view = state.snapshot.lock().unwrap().view.architecture.clone();
+    if let Err(errors) = changeset::apply(&view, &req.operations, "check") {
+        return Err(bad_request(format!("invalid proposal: {}", errors.join("; "))));
+    }
+    let cs = Changeset {
+        id: changeset::next_id(&root),
+        title: title.to_string(),
+        note: req.note.filter(|n| !n.trim().is_empty()),
+        origin: Origin::Canvas,
+        author: Some("user".into()),
+        status: Status::Draft,
+        created: Some(changeset::now()),
+        updated: None,
+        review: None,
+        operations: req.operations,
+        sketch: Some(req.elements),
+    };
+    let yaml = serde_yaml::to_string(&cs).map_err(|e| anyhow!(e))?;
+    state.write_own(&changeset::path(&root, &cs.id), yaml.as_bytes())?;
+    let snap = state.reload();
+    state.broadcast(&["changesets"], &snap);
+    Ok(Json(serde_json::json!({ "id": cs.id })))
+}
+
 async fn put_sketches(
     State(state): State<Shared>,
     Json(sketches): Json<serde_json::Value>,
@@ -442,6 +624,18 @@ async fn get_file(
         "content": String::from_utf8_lossy(&bytes),
         "size": meta.len(),
     })))
+}
+
+/// Outline of a source file (functions, classes...), `symbols: null` if not supported.
+async fn get_symbols(
+    State(state): State<Shared>,
+    Query(q): Query<FileQuery>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let abs = safe_path(&state.root(), &q.path)?;
+    let symbols = tokio::task::spawn_blocking(move || crate::symbols::outline(&abs))
+        .await
+        .map_err(|e| anyhow!(e))?;
+    Ok(Json(serde_json::json!({ "path": q.path, "symbols": symbols })))
 }
 
 #[derive(Deserialize)]
@@ -521,6 +715,13 @@ async fn ws_session(socket: WebSocket, state: Shared) {
     let hello = serde_json::json!({ "type": "project", "changed": ["all"], "project": snap });
     if sink.send(Message::Text(hello.to_string().into())).await.is_err() {
         return;
+    }
+    let history: Vec<Activity> = state.activity.lock().unwrap().iter().cloned().collect();
+    if !history.is_empty() {
+        let msg = serde_json::json!({ "type": "activity", "events": history, "history": true });
+        if sink.send(Message::Text(msg.to_string().into())).await.is_err() {
+            return;
+        }
     }
 
     loop {

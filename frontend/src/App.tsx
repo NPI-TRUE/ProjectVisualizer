@@ -17,15 +17,27 @@ import type {
 } from "@excalidraw/excalidraw/types";
 import "@excalidraw/excalidraw/index.css";
 
-import { api, connect, type ChangedPart, type Layout, type Snapshot } from "./api";
-import { buildDiagram, componentElementId, componentIdOf, isGenerated, type Box } from "./diagram";
+import { api, connect, type Activity, type ChangedPart, type Layout, type Snapshot } from "./api";
+import {
+  activityElements,
+  buildDiagram,
+  componentElementId,
+  componentIdOf,
+  isActivityElement,
+  isGenerated,
+  type Box,
+} from "./diagram";
 import { ComponentPanel } from "./ComponentPanel";
 import { ProposalsPanel } from "./ProposalsPanel";
-import { FilePreview } from "./FilePreview";
+import { FilePreview, type PreviewTarget } from "./FilePreview";
+import { CanvasProposalDialog, draftFromSelection, type CanvasDraft } from "./CanvasProposal";
 import { Logo } from "./Logo";
 import "./styles.css";
 
 const PERSIST_DELAY_MS = 500;
+/** How long a box glows after one of its files changed. */
+const GLOW_MS = 5000;
+const MAX_ACTIVITY = 300;
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
@@ -35,7 +47,10 @@ export default function App() {
   const [connected, setConnected] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [showProposals, setShowProposals] = useState(false);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [preview, setPreview] = useState<PreviewTarget | null>(null);
+  const [activity, setActivity] = useState<Activity[]>([]);
+  const [sketchSelection, setSketchSelection] = useState(0);
+  const [draft, setDraft] = useState<CanvasDraft | null>(null);
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -53,6 +68,9 @@ export default function App() {
   const handDownRef = useRef<{ x: number; y: number } | null>(null);
   const selectedRef = useRef<string | null>(null);
   const seenPendingRef = useRef<Set<string>>(new Set());
+  // Live activity: component id → time (ms) until which its box glows.
+  const activeRef = useRef<Map<string, number>>(new Map());
+  const glowTimerRef = useRef<ReturnType<typeof setTimeout>>();
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -96,8 +114,9 @@ export default function App() {
         generated.filter((e) => e.type === "text").map((e) => [e.id, (e as { originalText: string }).originalText]),
       );
 
+      const glow = activityElements(boxes, activeRef.current.keys());
       excalidraw.updateScene({
-        elements: [...generated, ...sketches],
+        elements: [...glow, ...generated, ...sketches],
         captureUpdate: CaptureUpdateAction.NEVER,
       });
 
@@ -109,11 +128,47 @@ export default function App() {
     [excalidraw],
   );
 
+  /** Redraws the halos of the boxes with live activity (without a new layout). */
+  const refreshGlow = useCallback(() => {
+    if (!excalidraw) return;
+    clearTimeout(glowTimerRef.current);
+    const appState = excalidraw.getAppState();
+    // Don't replace the scene under the user's pointer.
+    if (appState.newElement || appState.editingTextElement || appState.selectedElementsAreBeingDragged) {
+      glowTimerRef.current = setTimeout(refreshGlow, 300);
+      return;
+    }
+    const now = Date.now();
+    for (const [id, until] of activeRef.current) if (until <= now) activeRef.current.delete(id);
+    const rest = excalidraw.getSceneElements().filter((e) => !isActivityElement(e));
+    excalidraw.updateScene({
+      elements: [...activityElements(boxesRef.current, activeRef.current.keys()), ...rest],
+      captureUpdate: CaptureUpdateAction.NEVER,
+    });
+    if (activeRef.current.size) {
+      const next = Math.min(...activeRef.current.values()) - now;
+      glowTimerRef.current = setTimeout(refreshGlow, Math.max(50, next));
+    }
+  }, [excalidraw]);
+
+  useEffect(() => () => clearTimeout(glowTimerRef.current), []);
+
   // Live connection to `pviz serve`.
   useEffect(() => {
     if (!excalidraw) return;
     return connect(
       (msg) => {
+        if (msg.type === "activity") {
+          const newest = [...msg.events].reverse();
+          setActivity((prev) => (msg.history ? newest : [...newest, ...prev]).slice(0, MAX_ACTIVITY));
+          if (!msg.history) {
+            const until = Date.now() + GLOW_MS;
+            const touched = msg.events.flatMap((e) => e.components);
+            for (const c of touched) activeRef.current.set(c, until);
+            if (touched.length) refreshGlow();
+          }
+          return;
+        }
         const snap = msg.project;
         const changed = new Set<ChangedPart>(msg.changed);
         const all = changed.has("all");
@@ -132,7 +187,7 @@ export default function App() {
       },
       setConnected,
     );
-  }, [excalidraw, render]);
+  }, [excalidraw, render, refreshGlow]);
 
   /** Saves moved boxes and sketches; restores generated elements edited by hand. */
   const persist = useCallback(async () => {
@@ -189,6 +244,8 @@ export default function App() {
       if (appState.theme !== theme) setTheme(appState.theme);
 
       const ids = Object.keys(appState.selectedElementIds).filter((k) => appState.selectedElementIds[k]);
+      const sketchIds = new Set(ids);
+      setSketchSelection(elements.filter((e) => sketchIds.has(e.id) && !isGenerated(e)).length);
       if (ids.length === 1) {
         const el = elements.find((e) => e.id === ids[0]);
         const cid = el ? componentIdOf(el) : null;
@@ -271,6 +328,44 @@ export default function App() {
     [notify],
   );
 
+  /** Opens the dialog to turn the selected sketches into a proposal. */
+  const openDraft = useCallback(() => {
+    const snap = projectRef.current;
+    if (!excalidraw || !snap) return;
+    setDraft(
+      draftFromSelection(excalidraw.getSceneElements(), excalidraw.getAppState().selectedElementIds, snap.view.architecture),
+    );
+  }, [excalidraw]);
+
+  const createProposal = useCallback(
+    async (title: string, note: string) => {
+      if (!excalidraw || !draft) return;
+      try {
+        const { id } = await api.canvasProposal({
+          title,
+          note: note || undefined,
+          operations: draft.operations,
+          elements: draft.elements,
+        });
+        // The drawing now lives in the proposal (shown as a draft in the diagram).
+        const consumed = new Set(draft.consumed);
+        excalidraw.updateScene({
+          elements: excalidraw.getSceneElements().filter((e) => !consumed.has(e.id)),
+          appState: { selectedElementIds: {} },
+          captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+        });
+        setDraft(null);
+        selectedRef.current = null;
+        setSelected(null);
+        setShowProposals(true);
+        notify(`${id} saved as a draft: ask your agent to “implement the proposals”.`);
+      } catch (e) {
+        notify(`Could not create the proposal: ${(e as Error).message}`);
+      }
+    },
+    [excalidraw, draft, notify],
+  );
+
   const initProject = useCallback(() => {
     api.init().catch((e) => notify(`Initialization failed: ${e.message}`));
   }, [notify]);
@@ -315,6 +410,15 @@ export default function App() {
         renderTopRightUI={() =>
           project ? (
             <div className="pviz-top-right">
+              {project.initialized && sketchSelection > 0 && (
+                <button
+                  className="pviz-chip-button propose"
+                  onClick={openDraft}
+                  title="Turn the selected drawing (boxes with text, arrows) into a change proposal"
+                >
+                  Propose from drawing
+                </button>
+              )}
               {project.initialized && (
                 <button
                   className={`pviz-chip-button ${pendingCount ? "attention" : ""} ${showProposals ? "active" : ""}`}
@@ -453,6 +557,7 @@ export default function App() {
           onShowProposals={toggleProposals}
           component={component}
           project={project}
+          activity={activity.filter((a) => a.components.includes(component.id))}
           onClose={closePanel}
           onSelectComponent={selectComponent}
           onPreview={setPreview}
@@ -461,8 +566,10 @@ export default function App() {
       )}
 
       {preview && (
-        <FilePreview path={preview} onClose={() => setPreview(null)} onOpen={openInEditor} />
+        <FilePreview target={preview} onClose={() => setPreview(null)} onOpen={openInEditor} />
       )}
+
+      {draft && <CanvasProposalDialog draft={draft} onCancel={() => setDraft(null)} onCreate={createProposal} />}
 
       {toast && <div className="pviz-toast">{toast}</div>}
     </div>

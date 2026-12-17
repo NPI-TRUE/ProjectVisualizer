@@ -43,7 +43,7 @@ pviz                                   # starts the UI and opens the browser
 | `pviz init` | Creates `.viz/` and configures the agents. Options: `--name`, `--agents claude-code,codex,antigravity`, `--approval always\|optional\|never`. Safe to re-run: it only updates pviz's own parts |
 | `pviz setup` | Registers pviz with the agents at user level (`--agents` to choose them) |
 | `pviz mcp` | MCP server over stdio: the agent launches it, not you |
-| `pviz check` | Checks the schema's consistency (errors, broken links, proposals left in progress). `--hook` for the Claude Code Stop hook |
+| `pviz check` | Checks the schema's consistency (errors, broken links to files or symbols, orphan files, proposals left in progress). `--file PATH` checks a single file; `--hook` for the Claude Code hooks (`Stop`: whole project, `PostToolUse`: the edited file) |
 | `pviz schema [--out DIR]` | JSON Schemas of the `.viz/` files |
 
 `pviz` finds the root by walking up from the current folder to `.viz/` or `.git`.
@@ -73,7 +73,7 @@ components:
     files:
       - src/grpo/trainer.py
       - configs/*.yaml                      # glob
-      - { path: src/train.py, symbol: main }  # file + symbol
+      - { path: src/train.py, symbol: main }  # file + symbol (also Class.method / Type::method)
 edges:
   - { from: rewards, to: trainer, label: advantages }
 groups:
@@ -87,7 +87,7 @@ groups:
 | Agent | What gets configured |
 |---|---|
 | all | pviz section in `AGENTS.md` (the rules to follow) |
-| Claude Code | `CLAUDE.md` imports `AGENTS.md`; MCP server in `.mcp.json`; Stop hook in `.claude/settings.json` that runs `pviz check` and prevents finishing the work with an inconsistent schema |
+| Claude Code | `CLAUDE.md` imports `AGENTS.md`; MCP server in `.mcp.json`; hooks in `.claude/settings.json` that run `pviz check --hook`: `PostToolUse` on `Edit`/`Write` flags a file that belongs to no component right after it is written, `Stop` prevents finishing the work with an inconsistent schema |
 | Codex | MCP server in `.codex/config.toml` (only with `pviz init`: with `pviz setup` it is global) |
 | Antigravity | reads `AGENTS.md` directly; the MCP server is global only (`~/.gemini/config/mcp_config.json`) and is registered with `pviz setup --agents antigravity` |
 
@@ -100,6 +100,13 @@ The typical flow:
 3. Approve or reject it from the panel, with an optional comment that the agent receives.
 4. The agent implements it (the proposal moves to *in progress*: solid stroke), then calls
    `complete_changeset`: the proposal is applied to `architecture.yaml` and moves to the history.
+
+**Proposals from the canvas**: draw boxes (with a text inside) and arrows with the Excalidraw
+tools, select them and click **Propose from drawing** (top right). Each box with text becomes a
+new component (ellipses become `kind: dataset`), each arrow between two boxes, new or existing,
+becomes an edge (its text is the label), free text goes into the note. The proposal is saved as
+a *draft* with origin `canvas` and the drawing moves into it. Then tell the agent "implement the
+proposals": it completes ids, kinds and files and submits it for your approval.
 
 The approval mode is set in `config.yaml`:
 `always` (the agent waits for your approval), `optional` (it proceeds right away, the proposal
@@ -121,14 +128,31 @@ agent launches `pviz mcp`.
 - **Spacing**: the layout leaves room for edge labels and picks the orientation (horizontal or
   vertical) that best fits the window. If the diagram is still too cramped, increase
   `ui.spacing` in `config.yaml` (default `1`, from `0.5` to `3`; e.g. `spacing: 1.5`).
-- **Click a box**: description, linked files (preview and "Open" in the editor), incoming and
-  outgoing edges.
+- **Click a box**: description, linked files (preview and "Open" in the editor), recent
+  activity on its files, incoming and outgoing edges. Files linked with a `symbol` open at its
+  line.
+- **File preview**: outline of the definitions (functions, classes, structs, methods...) for
+  Rust, Python, JavaScript/TypeScript and Go, via tree-sitter. Click a symbol to jump to it,
+  double-click a symbol or a line to open the editor there.
+- **Live activity**: when a file changes on disk (the agent, your editor, git...), the boxes it
+  belongs to glow for a few seconds.
 - **Draw freely** with the Excalidraw tools: sketches are saved separately.
 - Generated elements cannot be edited by hand: if you delete or rename one, it is restored.
   To change them, edit `architecture.yaml`.
 - **Proposals** (top right): proposals to review, in progress and history.
-- **Warnings** at the bottom: invalid YAML, edges to missing components, linked files that no
-  longer exist.
+- **Warnings** at the bottom: invalid YAML, edges to missing components, linked files or
+  symbols that no longer exist, orphan files.
+
+**Orphan files** are source files (by extension: `.rs`, `.py`, `.ts`, `.go`, ...) that are not
+ignored by git and belong to no component. Docs, configs and data are not checked unless listed
+in `check.include`; files that are deliberately outside the architecture (tests, scripts) go in
+`check.ignore`. Patterns without `/` match at any depth, folders match everything inside:
+
+```yaml
+check:
+  include: ["configs/**/*.yaml"]   # also these must belong to a component
+  ignore: ["tests/", "scripts/*.sh", "*.lock"]
+```
 
 Editor: `ui.editor` in `config.yaml` (e.g. `"code -g {path}:{line}"`), otherwise
 `$PVIZ_EDITOR`, otherwise VS Code if available, otherwise the system default application.
@@ -147,10 +171,11 @@ Layout:
 ```
 src/main.rs        CLI (clap)
 src/model.rs       types of the .viz/ files (+ JSON Schema)
-src/project.rs     root lookup, init, loading and validation, file resolution
+src/project.rs     root lookup, init, loading and validation, file and symbol resolution, orphans
+src/symbols.rs     tree-sitter outline of source files, symbol lookup
 src/changeset.rs   proposals: storage, application, diff overlay
 src/mcp.rs         MCP server (JSON-RPC over stdio) and pviz check
 src/agents.rs      agent integration generated by pviz init
-src/server.rs      axum server: REST API, WebSocket, file watcher, embedded frontend
-frontend/src/      React + Excalidraw (App, diagram builder, panels)
+src/server.rs      axum server: REST API, WebSocket, watcher on .viz/ and on the repo, embedded frontend
+frontend/src/      React + Excalidraw (App, diagram builder, panels, canvas proposals)
 ```

@@ -2,114 +2,178 @@
 # Architecture of pviz itself (dogfooding). Keep it in sync with the code.
 
 components:
-  - id: cli
-    label: CLI
-    kind: module
-    group: backend
-    description: Entry point. Subcommands serve (default), init and schema.
-    files:
-      - { path: src/main.rs, symbol: main }
-
-  - id: model
-    label: Data model
-    kind: module
-    group: backend
-    description: Types of the .viz/ files (config, architecture, layout), exported as JSON Schema.
-    files: [src/model.rs]
-
-  - id: project
-    label: Project loader
-    kind: module
-    group: backend
-    description: Finds the root, initializes .viz/, loads and validates files, resolves file links.
-    files: [src/project.rs]
-
-  - id: server
-    label: HTTP / WebSocket server
-    kind: service
-    group: backend
-    description: axum server. REST API, WebSocket push, file watcher on .viz/, embedded frontend.
-    files: [src/server.rs, build.rs]
-
-  - id: changeset
-    label: Changesets
-    kind: module
-    group: backend
-    description: Proposals (cs-NNNN.yaml) — storage, validation, diff overlay for the UI, merge into architecture.yaml.
-    files: [src/changeset.rs]
-
-  - id: mcp
-    label: MCP server
-    kind: service
-    group: backend
-    description: pviz mcp — JSON-RPC over stdio for agents (propose, wait for approval, complete, check). Also pviz check.
-    files: [src/mcp.rs]
-
-  - id: agents
-    label: Agent integration
-    kind: module
-    group: backend
-    description: pviz init --agents — AGENTS.md/CLAUDE.md instructions, MCP config, Claude Code Stop hook.
-    files: [src/agents.rs]
-
-  - id: viz_files
-    label: ".viz/ files"
-    kind: data
-    description: Source of truth. Written by agents (architecture.yaml) and by the UI (layout, sketches).
-    files: [".viz/*.yaml", ".viz/*.json", ".viz/*.excalidraw"]
-
-  - id: ws_client
-    label: API client
-    kind: module
-    group: frontend
-    description: REST helpers and auto-reconnecting WebSocket.
-    files: [frontend/src/api.ts]
-
-  - id: diagram
-    label: Diagram builder
-    kind: module
-    group: frontend
-    description: Architecture → Excalidraw elements, auto layout with ELK, manual positions from layout.json.
-    files: [frontend/src/diagram.ts]
-
-  - id: canvas
-    label: Canvas (Excalidraw)
-    kind: module
-    group: frontend
-    description: Main app. Renders the diagram, persists moved boxes and sketches, welcome screen.
-    files: [frontend/src/App.tsx, frontend/src/Logo.tsx, frontend/src/styles.css]
-
-  - id: panels
-    label: Side panels
-    kind: module
-    group: frontend
-    description: Component details with linked files, file preview.
-    files: [frontend/src/ComponentPanel.tsx, frontend/src/FilePreview.tsx]
-
-  - id: proposals_panel
-    label: Proposals panel
-    kind: module
-    group: frontend
-    description: List of changesets with approve / reject and a comment for the agent.
-    files: [frontend/src/ProposalsPanel.tsx]
-
+- id: cli
+  label: CLI
+  kind: module
+  group: backend
+  description: Entry point. Subcommands serve (default), init and schema.
+  files:
+  - path: src/main.rs
+    symbol: main
+- id: model
+  label: Data model
+  kind: module
+  group: backend
+  description: Types of the .viz/ files (config, architecture, layout), exported as JSON Schema.
+  files:
+  - src/model.rs
+- id: project
+  label: Project loader
+  kind: module
+  group: backend
+  description: Finds the root, initializes .viz/, loads and validates files, resolves file links and symbols, finds orphan files.
+  files:
+  - src/project.rs
+- id: server
+  label: HTTP / WebSocket server
+  kind: service
+  group: backend
+  description: axum server. REST API, WebSocket push, watcher on .viz/ and on the repo (live activity), canvas proposals, embedded frontend.
+  files:
+  - src/server.rs
+- id: changeset
+  label: Changesets
+  kind: module
+  group: backend
+  description: Proposals (cs-NNNN.yaml) — storage, validation, diff overlay for the UI, merge into architecture.yaml.
+  files:
+  - src/changeset.rs
+- id: mcp
+  label: MCP server
+  kind: service
+  group: backend
+  description: pviz mcp — JSON-RPC over stdio for agents (propose, wait for approval, complete, check). Also pviz check.
+  files:
+  - src/mcp.rs
+- id: agents
+  label: Agent integration
+  kind: module
+  group: backend
+  description: pviz init --agents — AGENTS.md/CLAUDE.md instructions, MCP config, Claude Code Stop and PostToolUse hooks.
+  files:
+  - src/agents.rs
+- id: viz_files
+  label: .viz/ files
+  kind: data
+  description: Source of truth. Written by agents (architecture.yaml) and by the UI (layout, sketches).
+  files:
+  - .viz/*.yaml
+  - .viz/*.json
+  - .viz/*.excalidraw
+- id: ws_client
+  label: API client
+  kind: module
+  group: frontend
+  description: REST helpers and auto-reconnecting WebSocket.
+  files:
+  - frontend/src/api.ts
+- id: diagram
+  label: Diagram builder
+  kind: module
+  group: frontend
+  description: Architecture → Excalidraw elements, auto layout with ELK, manual positions from layout.json.
+  files:
+  - frontend/src/diagram.ts
+- id: canvas
+  label: Canvas (Excalidraw)
+  kind: module
+  group: frontend
+  description: Main app. Renders the diagram, live activity glow, persists moved boxes and sketches, welcome screen.
+  files:
+  - frontend/src/main.tsx
+  - frontend/src/App.tsx
+  - frontend/src/Logo.tsx
+  - frontend/src/styles.css
+- id: panels
+  label: Side panels
+  kind: module
+  group: frontend
+  description: Component details with linked files, recent activity, file preview with symbol outline.
+  files:
+  - frontend/src/ComponentPanel.tsx
+  - frontend/src/FilePreview.tsx
+- id: proposals_panel
+  label: Proposals panel
+  kind: module
+  group: frontend
+  description: List of changesets with approve / reject and a comment for the agent.
+  files:
+  - frontend/src/ProposalsPanel.tsx
+- id: symbols
+  label: Symbol index
+  kind: module
+  group: backend
+  description: 'tree-sitter (Rust, Python, JS/TS, Go): definitions of a file, resolves {path, symbol} to a line.'
+  files:
+  - src/symbols.rs
+  origin: cs-0001
+- id: canvas_proposal
+  label: Canvas proposals
+  kind: module
+  group: frontend
+  description: Turns selected sketches (boxes, arrows, text) into a draft changeset with origin canvas.
+  files:
+  - frontend/src/CanvasProposal.tsx
+  origin: cs-0001
+- id: build
+  label: Build
+  kind: config
+  description: build.rs builds the frontend with Vite so the server can embed frontend/dist.
+  files:
+  - build.rs
+  - frontend/vite.config.ts
+  - frontend/scripts/*.mjs
+  origin: cs-0001
 edges:
-  - { from: cli, to: project, label: init }
-  - { from: cli, to: server, label: serve }
-  - { from: project, to: model }
-  - { from: viz_files, to: project, label: load }
-  - { from: server, to: project }
-  - { from: server, to: ws_client, label: snapshot }
-  - { from: ws_client, to: canvas }
-  - { from: canvas, to: diagram }
-  - { from: canvas, to: panels }
-  - { from: canvas, to: proposals_panel }
-  - { from: cli, to: mcp, label: mcp / check }
-  - { from: cli, to: agents, label: init }
-  - { from: mcp, to: changeset, label: propose / complete }
-  - { from: project, to: changeset, label: overlay }
-  - { from: server, to: changeset, label: review }
-
+- from: cli
+  to: project
+  label: init
+- from: cli
+  to: server
+  label: serve
+- from: project
+  to: model
+- from: viz_files
+  to: project
+  label: load
+- from: server
+  to: project
+- from: server
+  to: ws_client
+  label: snapshot
+- from: ws_client
+  to: canvas
+- from: canvas
+  to: diagram
+- from: canvas
+  to: panels
+- from: canvas
+  to: proposals_panel
+- from: cli
+  to: mcp
+  label: mcp / check
+- from: cli
+  to: agents
+  label: init
+- from: mcp
+  to: changeset
+  label: propose / complete
+- from: project
+  to: changeset
+  label: overlay
+- from: server
+  to: changeset
+  label: review
+- from: project
+  to: symbols
+  label: symbols
+- from: canvas
+  to: canvas_proposal
+- from: build
+  to: server
+  label: embed
 groups:
-  - { id: backend, label: Backend (Rust) }
-  - { id: frontend, label: Frontend (React) }
+- id: backend
+  label: Backend (Rust)
+- id: frontend
+  label: Frontend (React)

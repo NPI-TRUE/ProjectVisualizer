@@ -30,6 +30,9 @@ code. Use the tools of the `pviz` MCP server.
    approve it in the pviz UI. If it is rejected, read the user's comment and do not implement it.
 4. When you start implementing: `update_changeset(status: "in_progress")`.
    When you are done: `complete_changeset`, then `check_consistency`, and fix any problems.
+   Every source file must belong to a component: new files go in the `files` of the
+   proposal; files outside the architecture (tests, scripts...) go in `check.ignore` of
+   `.viz/config.yaml`. `check_consistency` reports orphan files.
 5. If the user asks you to "implement the proposals", use `list_changesets`: the ones drawn by
    the user on the canvas have origin `canvas` and status `draft`; complete them (ids, files,
    edges) with `update_changeset` and submit them with `status: "pending"`.
@@ -92,17 +95,15 @@ pub fn integrate(root: &Path, agents: &[String], project_mcp: bool) -> Result<Ve
         }
 
         merge_json(&root.join(".claude/settings.json"), |v| {
-            let stop = v["hooks"]["Stop"].as_array().cloned().unwrap_or_default();
-            let present = stop.iter().any(|h| h.to_string().contains("pviz check"));
-            if !present {
-                let mut stop = stop;
-                stop.push(json!({
-                    "hooks": [{ "type": "command", "command": "pviz check --hook" }]
-                }));
-                v["hooks"]["Stop"] = Value::Array(stop);
-            }
+            // Stop: the whole schema must be consistent before finishing.
+            add_hook(v, "Stop", None);
+            // PostToolUse: flags a file that belongs to no component right after writing it.
+            add_hook(v, "PostToolUse", Some("Edit|MultiEdit|Write|NotebookEdit"));
         })?;
-        out.push(".claude/settings.json: Stop hook → pviz check (active from the next session)".into());
+        out.push(
+            ".claude/settings.json: Stop and PostToolUse hooks → pviz check (active from the next session)"
+                .into(),
+        );
     }
 
     if has("codex") && project_mcp {
@@ -138,6 +139,20 @@ pub fn integrate(root: &Path, agents: &[String], project_mcp: bool) -> Result<Ve
         });
     }
     Ok(out)
+}
+
+/// Adds `pviz check --hook` to a Claude Code hook event, unless already there.
+fn add_hook(settings: &mut Value, event: &str, matcher: Option<&str>) {
+    let mut list = settings["hooks"][event].as_array().cloned().unwrap_or_default();
+    if list.iter().any(|h| h.to_string().contains("pviz check")) {
+        return;
+    }
+    let mut entry = json!({ "hooks": [{ "type": "command", "command": "pviz check --hook" }] });
+    if let Some(m) = matcher {
+        entry["matcher"] = json!(m);
+    }
+    list.push(entry);
+    settings["hooks"][event] = Value::Array(list);
 }
 
 /// Inserts or replaces the pviz section (between markers) of a markdown file.

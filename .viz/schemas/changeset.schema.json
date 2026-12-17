@@ -62,6 +62,9 @@
         "$ref": "#/$defs/Operation"
       },
       "default": []
+    },
+    "sketch": {
+      "description": "Canvas proposals: the Excalidraw elements drawn by the user, as they were."
     }
   },
   "required": [
