@@ -1,5 +1,6 @@
 mod agents;
 mod changeset;
+mod ideas;
 mod mcp;
 mod model;
 mod project;

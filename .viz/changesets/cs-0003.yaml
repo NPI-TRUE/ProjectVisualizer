@@ -1,0 +1,56 @@
+id: cs-0003
+title: 'Ideas: notes and architecture forks (phase 4 v1)'
+note: 'DESIGN.md §7. Backend module for .viz/ideas/ (notes, forks, diff, three-way merge, derived state, implement_idea with a branch per idea); left ideas panel, fork mode on the canvas with editable panels, markdown preview. Also: modify_group operation, empty string clears a field in modify_component, current git branch in the snapshot.'
+origin: chat
+author: claude-code
+status: done
+created: 2026-12-17T13:47:34Z
+updated: 2026-12-17T14:03:33Z
+review:
+  decision: approve
+  at: 2026-12-17T13:47:59Z
+operations:
+- op: add_component
+  component:
+    id: ideas
+    label: Ideas
+    kind: module
+    group: backend
+    description: 'Ideas in .viz/ideas/: markdown notes and forks of the architecture, diff base → fork, three-way merge with main, state derived from git branch and changeset, implement_idea.'
+    files:
+    - src/ideas.rs
+- op: add_component
+  component:
+    id: ideas_panel
+    label: Ideas panel
+    kind: module
+    group: frontend
+    description: Left sidebar with the ideas and their notes (markdown preview), fork mode editor for components, edges and groups.
+    files:
+    - frontend/src/IdeasPanel.tsx
+    - frontend/src/ForkEditor.tsx
+    - frontend/src/markdown.ts
+- op: add_edge
+  edge:
+    from: project
+    to: ideas
+    label: ideas
+- op: add_edge
+  edge:
+    from: server
+    to: ideas
+    label: edit
+- op: add_edge
+  edge:
+    from: mcp
+    to: ideas
+    label: implement
+- op: add_edge
+  edge:
+    from: canvas
+    to: ideas_panel
+- op: add_edge
+  edge:
+    from: ideas
+    to: changeset
+    label: diff / merge

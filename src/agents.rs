@@ -36,12 +36,15 @@ code. Use the tools of the `pviz` MCP server.
 5. If the user asks you to "implement the proposals", use `list_changesets`: the ones drawn by
    the user on the canvas have origin `canvas` and status `draft`; complete them (ids, files,
    edges) with `update_changeset` and submit them with `status: "pending"`.
-6. Diagram readability: short component `label`s (1–4 words), very short edge `label`s
+6. If the user asks you to "implement the idea X", call `implement_idea` (ideas are notes and
+   forks of the architecture the user writes in the pviz UI; `list_ideas` / `get_idea` read
+   them): it creates a branch and a draft proposal; follow the steps it returns.
+7. Diagram readability: short component `label`s (1–4 words), very short edge `label`s
    (1–3 words, e.g. "batches", "checkpoint") or none; details, types and signatures belong in
    the component's `description`, not in labels. Prefer an overview (5–20 components, grouped
    with `groups`) over a list of every file. pviz computes the position of the boxes: do not
    write `.viz/layout.json`.
-7. Changes that do not alter the structure (bug fixes, refactoring inside a file) do not need
+8. Changes that do not alter the structure (bug fixes, refactoring inside a file) do not need
    a proposal.
 
 If the `pviz` MCP server is not available, update `.viz/architecture.yaml` directly, following

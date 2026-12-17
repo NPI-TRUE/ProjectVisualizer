@@ -211,6 +211,9 @@ impl Server {
                 ))
             }
             "check_consistency" => Ok(check_report(&self.root).0),
+            "list_ideas" => self.list_ideas(),
+            "get_idea" => self.get_idea(parse(args)?),
+            "implement_idea" => self.implement_idea(parse(args)?),
             _ => bail!("unknown tool: {name}"),
         }
     }
@@ -456,6 +459,7 @@ impl Server {
             review: None,
             operations: a.operations,
             sketch: None,
+            idea: None,
         };
         changeset::save(&self.root, &cs)?;
         let next = match mode {
@@ -586,6 +590,116 @@ impl Server {
     }
 }
 
+impl Server {
+    fn list_ideas(&self) -> Result<String> {
+        let snap = Loader::new(self.root.clone()).load();
+        if snap.ideas.is_empty() {
+            return Ok("No ideas. The user writes them in the Ideas panel of the pviz UI.".into());
+        }
+        let mut out = String::new();
+        for i in &snap.ideas {
+            let fork = match &i.fork {
+                Some(f) => format!(", fork with {} change(s)", f.changes.len()),
+                None => String::new(),
+            };
+            out.push_str(&format!("- {} [{}] {}{fork}\n", i.meta.id, i.state.label(), i.meta.title));
+        }
+        Ok(out)
+    }
+
+    fn get_idea(&self, a: IdArgs) -> Result<String> {
+        let snap = Loader::new(self.root.clone()).load();
+        let idea = crate::ideas::find(&self.root, &a.id)?;
+        let view = snap
+            .ideas
+            .iter()
+            .find(|i| i.meta.id == idea.meta.id)
+            .ok_or_else(|| anyhow!("idea '{}' not found", a.id))?;
+        let mut out = format!(
+            "# {} — {}\nstate: {}\n",
+            view.meta.id,
+            view.meta.title,
+            view.state.label()
+        );
+        if let Some(b) = &view.meta.branch {
+            out.push_str(&format!("branch: {b} (from {})\n", view.meta.base_branch.as_deref().unwrap_or("?")));
+        }
+        if let Some(c) = &view.meta.changeset {
+            out.push_str(&format!("changeset: {c}\n"));
+        }
+        out.push_str(&format!(
+            "\n## Note\n{}\n",
+            if view.note.trim().is_empty() { "(empty)" } else { view.note.trim() }
+        ));
+        match &view.fork {
+            None => out.push_str(
+                "\n## Fork\nNo fork: derive the operations from the note.\n",
+            ),
+            Some(f) => {
+                out.push_str("\n## Fork\n");
+                if !f.conflicts.is_empty() {
+                    out.push_str(&format!(
+                        "{} unresolved conflict(s) with main: the user must resolve them in the UI.\n",
+                        f.conflicts.len()
+                    ));
+                }
+                match crate::ideas::pending_operations(&self.root, &idea) {
+                    Ok(ops) if ops.is_empty() => out.push_str("The fork does not change the current architecture.\n"),
+                    Ok(ops) => {
+                        out.push_str("Operations on the current architecture (fork merged on top of main):\n");
+                        for op in &ops {
+                            out.push_str(&format!("    {}\n", changeset::describe(op)));
+                        }
+                        out.push_str(&format!("\n```yaml\n{}```\n", serde_yaml::to_string(&ops)?));
+                    }
+                    Err(e) => out.push_str(&format!("Cannot compute the operations: {e:#}\n")),
+                }
+            }
+        }
+        if view.state == crate::ideas::State::Draft || view.state == crate::ideas::State::Abandoned {
+            out.push_str("\nTo implement it (only when the user asks): implement_idea.\n");
+        }
+        Ok(out)
+    }
+
+    fn implement_idea(&self, a: IdArgs) -> Result<String> {
+        let mut idea = crate::ideas::find(&self.root, &a.id)?;
+        let w = |p: &Path, b: &[u8]| project::write_atomic(p, b);
+        let r = crate::ideas::implement(&self.root, &mut idea, &self.client, &w)?;
+        let ops = if r.changeset.operations.is_empty() {
+            "It has no operations (the idea has no fork, or the fork does not change anything): \
+             derive them from the note and set them with update_changeset."
+                .to_string()
+        } else {
+            let mut s = String::from("Operations derived from the fork:\n");
+            for op in &r.changeset.operations {
+                s.push_str(&format!("    {}\n", changeset::describe(op)));
+            }
+            s
+        };
+        let next = match self.approval() {
+            ApprovalMode::Always => "submit it with update_changeset(status: \"pending\") and wait_for_approval; \
+                 after the approval: update_changeset(status: \"in_progress\")",
+            _ => "move it to in_progress with update_changeset(status: \"in_progress\")",
+        };
+        Ok(format!(
+            "Switched to the new branch '{branch}' (from '{base}'). Created {cs} (draft, origin idea).\n\
+             {ops}\n\
+             Note of the idea:\n{note}\n\n\
+             Next steps:\n\
+             1. Refine {cs} with update_changeset: ids, kinds and above all the `files` of new \
+                components (the user drew the fork by hand: files are usually missing).\n\
+             2. Then {next}.\n\
+             3. Implement the change on this branch, then complete_changeset and check_consistency.\n\
+             4. Commit on '{branch}'. Do not merge into '{base}' unless the user asks.",
+            branch = r.branch,
+            base = r.base_branch,
+            cs = r.changeset.id,
+            note = if idea.note.trim().is_empty() { "(empty)" } else { idea.note.trim() },
+        ))
+    }
+}
+
 const POPULATE_GUIDE: &str = "
 The architecture is empty. Now describe it:
 1. Explore the repo: folder structure, entrypoints, main modules, configuration,
@@ -654,7 +768,11 @@ fn summary(cs: &Changeset) -> String {
         cs.id,
         cs.status.label(),
         cs.title,
-        if cs.origin == Origin::Canvas { " (drawn by the user)" } else { "" }
+        match cs.origin {
+            Origin::Canvas => " (drawn by the user)".to_string(),
+            Origin::Idea => format!(" (from the user's idea {})", cs.idea.as_deref().unwrap_or("?")),
+            Origin::Chat => String::new(),
+        }
     );
     if let Some(n) = &cs.note {
         out.push_str(&format!("    note: {n}\n"));
@@ -788,7 +906,7 @@ struct SetArchitectureArgs {
 
 #[derive(Deserialize, JsonSchema)]
 struct IdArgs {
-    /// Id of the component or changeset (e.g. `trainer`, `cs-0003`).
+    /// Id of the component, changeset or idea (e.g. `trainer`, `cs-0003`, `idea-0002`).
     id: String,
 }
 
@@ -906,6 +1024,21 @@ fn tools() -> Vec<Value> {
         tool(
             "complete_changeset",
             "Call it after implementing the proposal: applies it to architecture.yaml and marks it as done.",
+            schema::<IdArgs>(),
+        ),
+        tool(
+            "list_ideas",
+            "The user's ideas (notes and forks of the architecture written in the pviz UI), with their state.",
+            schema::<Empty>(),
+        ),
+        tool(
+            "get_idea",
+            "An idea: the user's note, and the operations its fork implies on the current architecture.",
+            schema::<IdArgs>(),
+        ),
+        tool(
+            "implement_idea",
+            "Starts implementing an idea when the user asks (e.g. \"implement idea X\"): checks the working tree is clean, creates and switches to the branch idea/<slug>, creates a draft changeset (origin idea) with the fork's operations. Then follow the instructions it returns.",
             schema::<IdArgs>(),
         ),
         tool(

@@ -125,6 +125,24 @@ components:
   - frontend/vite.config.ts
   - frontend/scripts/*.mjs
   origin: cs-0001
+- id: ideas
+  label: Ideas
+  kind: module
+  group: backend
+  description: 'Ideas in .viz/ideas/: markdown notes and forks of the architecture, diff base → fork, three-way merge with main, state derived from git branch and changeset, implement_idea.'
+  files:
+  - src/ideas.rs
+  origin: cs-0003
+- id: ideas_panel
+  label: Ideas panel
+  kind: module
+  group: frontend
+  description: Left sidebar with the ideas and their notes (markdown preview), fork mode editor for components, edges and groups.
+  files:
+  - frontend/src/IdeasPanel.tsx
+  - frontend/src/ForkEditor.tsx
+  - frontend/src/markdown.ts
+  origin: cs-0003
 edges:
 - from: cli
   to: project
@@ -173,6 +191,20 @@ edges:
 - from: build
   to: server
   label: embed
+- from: project
+  to: ideas
+  label: ideas
+- from: server
+  to: ideas
+  label: edit
+- from: mcp
+  to: ideas
+  label: implement
+- from: canvas
+  to: ideas_panel
+- from: ideas
+  to: changeset
+  label: diff / merge
 groups:
 - id: backend
   label: Backend (Rust)

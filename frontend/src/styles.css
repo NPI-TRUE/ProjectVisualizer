@@ -846,3 +846,508 @@ body,
   display: inline-block;
   margin-top: 12px;
 }
+
+/* ---------- ideas (left sidebar) ---------- */
+
+.pviz-root {
+  --pviz-ideas-width: 340px;
+  --pviz-idea: #f08c00;
+  --pviz-idea-bg: #fff4e6;
+}
+.pviz-root.theme-dark {
+  --pviz-idea: #ffa94d;
+  --pviz-idea-bg: #3b2a17;
+}
+
+.pviz-ideas-chip {
+  position: absolute;
+  top: 16px;
+  left: 64px;
+  z-index: 4;
+  white-space: nowrap;
+}
+
+.pviz-panel.pviz-ideas-panel {
+  left: 16px;
+  right: auto;
+  width: var(--pviz-ideas-width);
+  box-sizing: border-box;
+}
+
+.pviz-ideas-strip {
+  position: absolute;
+  top: 72px;
+  left: 16px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 6px;
+  max-height: 50vh;
+  border-radius: 10px;
+  background: var(--pviz-bg);
+  color: var(--pviz-fg);
+  box-shadow: var(--pviz-shadow);
+  cursor: pointer;
+}
+.pviz-ideas-strip:hover {
+  background: var(--pviz-hover);
+}
+.pviz-ideas-strip-title {
+  writing-mode: vertical-rl;
+  font-size: 0.85rem;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Excalidraw's properties island (colors, stroke...) moves right of the ideas panel. */
+.pviz-root.pviz-ideas-open .excalidraw .App-menu__left {
+  transform: translateX(calc(var(--pviz-ideas-width) + 8px));
+}
+.pviz-root.pviz-ideas-collapsed .excalidraw .App-menu__left {
+  transform: translateX(48px);
+}
+
+.pviz-header-buttons {
+  display: flex;
+  gap: 2px;
+  flex: none;
+}
+
+.pviz-muted {
+  color: var(--pviz-muted);
+}
+
+.pviz-new-idea {
+  display: flex;
+  gap: 6px;
+  margin: 12px 0 4px;
+}
+.pviz-new-idea input,
+.pviz-form input,
+.pviz-form select,
+.pviz-form textarea,
+.pviz-add-edge input,
+.pviz-add-edge select,
+.pviz-note textarea {
+  box-sizing: border-box;
+  min-width: 0;
+  font-family: var(--pviz-ui-font);
+  font-size: 0.88rem;
+  font-weight: 400;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--pviz-border);
+  background: var(--pviz-bg);
+  color: var(--pviz-fg);
+}
+.pviz-new-idea input {
+  flex: 1;
+}
+
+.pviz-idea-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pviz-idea-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pviz-idea-row {
+  all: unset;
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.pviz-idea-row:hover {
+  background: var(--pviz-hover);
+}
+.pviz-idea-row-title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pviz-idea-row .pviz-cs-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pviz-status.idea-implementing {
+  background: #e7f5ff;
+  color: #1864ab;
+}
+.pviz-status.idea-integrated {
+  background: #ebfbee;
+  color: #2b8a3e;
+}
+.pviz-status.idea-abandoned {
+  background: #fff5f5;
+  color: #c92a2a;
+}
+
+.pviz-idea-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.pviz-idea-nav .pviz-link {
+  font-family: var(--pviz-ui-font);
+  font-size: 0.85rem;
+}
+
+.pviz-idea-title {
+  box-sizing: border-box;
+  width: 100%;
+  font-family: "Excalifont", "Virgil", cursive;
+  font-size: 1.5rem;
+  padding: 2px 4px;
+  margin: 0 0 6px -4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--pviz-fg);
+}
+.pviz-idea-title:hover,
+.pviz-idea-title:focus {
+  border-color: var(--pviz-border);
+  outline: none;
+}
+
+.pviz-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 14px 0 6px;
+  border-bottom: 1px solid var(--pviz-border);
+}
+.pviz-tabs button {
+  all: unset;
+  cursor: pointer;
+  padding: 4px 10px;
+  font-size: 0.85rem;
+  color: var(--pviz-muted);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.pviz-tabs button.active {
+  color: var(--pviz-accent);
+  border-bottom-color: var(--pviz-accent);
+}
+
+.pviz-note {
+  margin-top: 10px;
+}
+.pviz-note textarea {
+  width: 100%;
+  resize: vertical;
+  line-height: 1.45;
+}
+.pviz-note-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.pviz-note-toolbar .pviz-hint {
+  margin: 0;
+}
+.pviz-yaml,
+.pviz-note textarea.pviz-yaml,
+.pviz-form textarea.pviz-yaml {
+  font-family: "Cascadia", ui-monospace, monospace;
+  font-size: 0.78rem;
+  white-space: pre;
+}
+
+.pviz-markdown {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+.pviz-markdown p {
+  margin: 0 0 8px;
+}
+.pviz-markdown h3,
+.pviz-markdown h4,
+.pviz-markdown h5,
+.pviz-markdown h6 {
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--pviz-fg);
+  margin: 12px 0 6px;
+}
+.pviz-markdown h3 {
+  font-size: 1.1rem;
+}
+.pviz-markdown h4 {
+  font-size: 1rem;
+}
+.pviz-markdown h5,
+.pviz-markdown h6 {
+  font-size: 0.9rem;
+}
+.pviz-markdown ul,
+.pviz-markdown ol {
+  margin: 0 0 8px;
+  padding-left: 20px;
+}
+.pviz-markdown pre {
+  background: var(--pviz-code-bg);
+  padding: 8px;
+  border-radius: 6px;
+  overflow: auto;
+}
+.pviz-markdown blockquote {
+  margin: 0 0 8px;
+  padding-left: 10px;
+  border-left: 3px solid var(--pviz-border);
+  color: var(--pviz-muted);
+}
+.pviz-markdown a {
+  color: var(--pviz-accent);
+}
+.pviz-markdown hr {
+  border: none;
+  border-top: 1px solid var(--pviz-border);
+}
+
+.pviz-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.pviz-row .pviz-hint {
+  margin: 0;
+}
+
+.pviz-behind {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fff3bf;
+  color: #5c4200;
+  font-size: 0.85rem;
+}
+.theme-dark .pviz-behind {
+  background: #3d3418;
+  color: #ffe066;
+}
+
+.pviz-conflicts {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid #ffa8a8;
+  border-radius: 8px;
+  font-size: 0.85rem;
+}
+.pviz-conflicts ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.pviz-conflicts li {
+  padding: 6px 0;
+  border-top: 1px dashed var(--pviz-border);
+}
+.pviz-conflict-values {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 4px;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.pviz-idea-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 18px;
+  padding-top: 12px;
+  border-top: 1px solid var(--pviz-border);
+}
+.pviz-small-button.danger:hover {
+  border-color: #e03131;
+  color: #e03131;
+}
+.pviz-small-button[disabled] {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* ---------- fork mode ---------- */
+
+.pviz-root.pviz-fork-mode::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 3px dashed var(--pviz-idea);
+  opacity: 0.55;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* Same look as Excalidraw's islands (the toolbar above), but smaller. */
+.pviz-fork-banner {
+  --pviz-island-shadow: 0px 0px 0.93px 0px rgba(0, 0, 0, 0.17), 0px 0px 3.13px 0px rgba(0, 0, 0, 0.08),
+    0px 7px 14px 0px rgba(0, 0, 0, 0.05);
+  --pviz-surface-low: #ececf4;
+  --pviz-surface-high: #f1f0ff;
+  position: absolute;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(400px, calc(100vw - 2 * (var(--pviz-ideas-width) + 48px)));
+  box-sizing: border-box;
+  padding: 4px 4px 4px 12px;
+  border-radius: 0.5rem;
+  background: var(--pviz-bg);
+  box-shadow: var(--pviz-island-shadow);
+  color: var(--pviz-fg);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+.theme-dark .pviz-fork-banner {
+  /* Buttons on a dark island, as in Excalidraw's properties panel. */
+  --pviz-surface-low: hsl(245, 10%, 21%);
+  --pviz-surface-high: #363541;
+}
+
+.pviz-fork-label {
+  flex: none;
+  color: var(--pviz-idea);
+}
+
+.pviz-fork-title {
+  all: unset;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pviz-fork-title:hover {
+  color: var(--pviz-accent);
+}
+
+.pviz-fork-meta {
+  flex: none;
+  color: var(--pviz-muted);
+  font-size: 0.8rem;
+}
+
+.pviz-fork-button {
+  all: unset;
+  flex: none;
+  cursor: pointer;
+  height: 2rem;
+  line-height: 2rem;
+  padding: 0 0.75rem;
+  margin-left: 4px;
+  border-radius: 0.5rem;
+  background: var(--pviz-surface-low);
+  color: var(--pviz-fg);
+  font-size: 0.8125rem;
+}
+.pviz-fork-button:hover {
+  background: var(--pviz-surface-high);
+  color: var(--pviz-accent);
+}
+.pviz-fork-button:focus-visible {
+  outline: 1px solid var(--pviz-accent);
+}
+
+.pviz-fork-mode .pviz-toast {
+  top: 124px;
+}
+
+.pviz-branch-chip {
+  font-family: "Cascadia", ui-monospace, monospace;
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+.pviz-branch-chip.idea {
+  color: var(--pviz-idea);
+  box-shadow: 0 0 0 2px var(--pviz-idea), var(--pviz-shadow);
+}
+
+.pviz-fork-kicker {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--pviz-idea);
+  margin-bottom: 2px;
+}
+
+.pviz-form {
+  margin-top: 12px;
+}
+.pviz-form > label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+.pviz-form > label .pviz-hint {
+  display: inline;
+  font-weight: 400;
+  margin: 0;
+}
+.pviz-form textarea {
+  width: 100%;
+  resize: vertical;
+}
+.pviz-form .pviz-row {
+  margin-top: 0;
+}
+.pviz-form .pviz-row select {
+  flex: 1;
+}
+
+.pviz-add-edge {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+}
+.pviz-add-edge select,
+.pviz-add-edge input {
+  padding: 4px 6px;
+  font-size: 0.8rem;
+}
+.pviz-add-edge select:nth-child(2) {
+  flex: 1;
+}
+.pviz-add-edge input {
+  width: 70px;
+}
+
+.pviz-icon-button.pviz-remove {
+  width: 20px;
+  height: 20px;
+  line-height: 20px;
+  font-size: 1rem;
+  margin-left: auto;
+}

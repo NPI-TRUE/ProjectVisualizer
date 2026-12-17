@@ -23,7 +23,8 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, mpsc};
 
 use crate::changeset::{self, Changeset, Decision, Operation, Origin, Review, Status};
-use crate::model::{ApprovalMode, Layout};
+use crate::ideas;
+use crate::model::{ApprovalMode, Architecture, Layout};
 use crate::project::{self, Loader, Snapshot};
 
 pub struct ServeOptions {
@@ -155,6 +156,13 @@ pub async fn serve(root: PathBuf, opts: ServeOptions) -> Result<()> {
         .route("/api/sketches", put(put_sketches))
         .route("/api/changesets/{id}/review", post(post_review))
         .route("/api/changesets/canvas", post(post_canvas_proposal))
+        .route("/api/ideas", post(post_idea))
+        .route("/api/ideas/{id}", put(put_idea).delete(delete_idea))
+        .route("/api/ideas/{id}/architecture", put(put_idea_architecture))
+        .route("/api/ideas/{id}/operations", post(post_idea_operations))
+        .route("/api/ideas/{id}/layout", put(put_idea_layout))
+        .route("/api/ideas/{id}/sketches", put(put_idea_sketches))
+        .route("/api/ideas/{id}/action", post(post_idea_action))
         .route("/api/file", get(get_file))
         .route("/api/symbols", get(get_symbols))
         .route("/api/open", post(post_open))
@@ -234,6 +242,7 @@ fn write_server_file(root: &Path, port: u16, url: &str) {
 fn spawn_watcher(state: Shared, root: PathBuf) -> Result<()> {
     let viz = project::viz_dir(&root);
     let changesets_dir = crate::changeset::dir(&root);
+    let ideas_dir = ideas::dir(&root);
     let (ev_tx, mut ev_rx) = mpsc::unbounded_channel::<Vec<PathBuf>>();
     let viz_for_rescan = viz.clone();
     let mut debouncer = new_debouncer(
@@ -256,6 +265,11 @@ fn spawn_watcher(state: Shared, root: PathBuf) -> Result<()> {
     // among them, so the creation of `.viz/` is noticed too.
     let mut watched: HashSet<PathBuf> = HashSet::new();
     watch_repo_dirs(&mut debouncer, &root, &mut watched);
+    // `.git/HEAD` changes when the branch is switched (e.g. by implement_idea).
+    let git_dir = root.join(".git");
+    if git_dir.is_dir() {
+        let _ = debouncer.watcher().watch(&git_dir, RecursiveMode::NonRecursive);
+    }
     let mut viz_watched = false;
     if viz.is_dir() {
         debouncer.watcher().watch(&viz, RecursiveMode::Recursive)?;
@@ -281,6 +295,10 @@ fn spawn_watcher(state: Shared, root: PathBuf) -> Result<()> {
                     changed.insert("all");
                     continue;
                 }
+                if path == git.join("HEAD") {
+                    changed.insert("git");
+                    continue;
+                }
                 if !path.starts_with(&viz) {
                     if path.starts_with(&git) || path == root {
                         continue;
@@ -295,8 +313,11 @@ fn spawn_watcher(state: Shared, root: PathBuf) -> Result<()> {
                 }
                 let in_changesets = path.parent() == Some(changesets_dir.as_path())
                     && path.extension().and_then(|e| e.to_str()) == Some("yaml");
+                let in_ideas = path.starts_with(&ideas_dir)
+                    && !path.to_string_lossy().ends_with(".pviz-tmp");
                 let part = match path.file_name().and_then(|n| n.to_str()) {
                     _ if in_changesets => "changesets",
+                    _ if in_ideas => "ideas",
                     Some(project::CONFIG_FILE) => "config",
                     Some(project::ARCHITECTURE_FILE) => "architecture",
                     Some(project::LAYOUT_FILE) => "layout",
@@ -556,6 +577,7 @@ async fn post_canvas_proposal(
         review: None,
         operations: req.operations,
         sketch: Some(req.elements),
+        idea: None,
     };
     let yaml = serde_yaml::to_string(&cs).map_err(|e| anyhow!(e))?;
     state.write_own(&changeset::path(&root, &cs.id), yaml.as_bytes())?;
@@ -573,6 +595,223 @@ async fn put_sketches(
     state.write_own(&project::viz_file(&root, project::SKETCHES_FILE), &json)?;
     state.reload();
     Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------------------------------------------------------------------------
+// ideas
+// ---------------------------------------------------------------------------
+
+fn idea_track(state: &Shared) -> bool {
+    state.snapshot.lock().unwrap().config.as_ref().is_some_and(|c| c.ideas.track)
+}
+
+fn find_idea(state: &Shared, id: &str) -> ApiResult<ideas::Idea> {
+    ideas::find(&state.root(), id).map_err(|e| ApiError(StatusCode::NOT_FOUND, format!("{e:#}")))
+}
+
+/// Refuses edits of the fork of an idea being implemented or already integrated.
+fn ensure_editable(state: &Shared, id: &str) -> ApiResult<()> {
+    let snap = state.snapshot.lock().unwrap().clone();
+    if let Some(v) = snap.ideas.iter().find(|i| i.meta.id == id)
+        && v.state.locked()
+    {
+        return Err(bad_request(format!(
+            "{id} is {}: its fork can no longer be edited (duplicate it to keep experimenting)",
+            v.state.label()
+        )));
+    }
+    Ok(())
+}
+
+fn ideas_changed(state: &Shared) -> Arc<Snapshot> {
+    let snap = state.reload();
+    state.broadcast(&["ideas"], &snap);
+    snap
+}
+
+#[derive(Deserialize)]
+struct NewIdeaRequest {
+    title: String,
+}
+
+async fn post_idea(
+    State(state): State<Shared>,
+    Json(req): Json<NewIdeaRequest>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let root = state.root();
+    if !project::viz_dir(&root).is_dir() {
+        return Err(bad_request("pviz is not initialized"));
+    }
+    let idea = ideas::create(&root, &req.title, idea_track(&state), &|p, b| state.write_own(p, b))
+        .map_err(|e| bad_request(format!("{e:#}")))?;
+    ideas_changed(&state);
+    Ok(Json(serde_json::json!({ "id": idea.meta.id })))
+}
+
+#[derive(Deserialize)]
+struct IdeaUpdate {
+    title: Option<String>,
+    note: Option<String>,
+}
+
+async fn put_idea(
+    State(state): State<Shared>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    Json(req): Json<IdeaUpdate>,
+) -> ApiResult<StatusCode> {
+    let mut idea = find_idea(&state, &id)?;
+    ideas::update_note(&mut idea, req.title, req.note, &|p, b| state.write_own(p, b))
+        .map_err(|e| bad_request(format!("{e:#}")))?;
+    ideas_changed(&state);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn delete_idea(
+    State(state): State<Shared>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> ApiResult<StatusCode> {
+    let idea = find_idea(&state, &id)?;
+    ideas::delete(&idea)?;
+    ideas_changed(&state);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct ForkRequest {
+    /// The whole fork (from the panels)...
+    architecture: Option<Architecture>,
+    /// ...or its YAML text (from the YAML tab).
+    yaml: Option<String>,
+}
+
+async fn put_idea_architecture(
+    State(state): State<Shared>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    Json(req): Json<ForkRequest>,
+) -> ApiResult<StatusCode> {
+    ensure_editable(&state, &id)?;
+    let idea = find_idea(&state, &id)?;
+    let arch = match (req.architecture, req.yaml) {
+        (Some(a), _) => a,
+        (None, Some(y)) => serde_yaml::from_str(&y).map_err(|e| bad_request(format!("invalid YAML: {e}")))?,
+        (None, None) => return Err(bad_request("nothing to save")),
+    };
+    ideas::set_fork(&idea, &arch, &|p, b| state.write_own(p, b)).map_err(|e| bad_request(format!("{e:#}")))?;
+    ideas_changed(&state);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct OperationsRequest {
+    operations: Vec<Operation>,
+}
+
+/// Applies operations to the fork (drawings converted on the canvas).
+async fn post_idea_operations(
+    State(state): State<Shared>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    Json(req): Json<OperationsRequest>,
+) -> ApiResult<StatusCode> {
+    ensure_editable(&state, &id)?;
+    let idea = find_idea(&state, &id)?;
+    ideas::apply_to_fork(&idea, &req.operations, &|p, b| state.write_own(p, b))
+        .map_err(|e| bad_request(format!("{e:#}")))?;
+    ideas_changed(&state);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn put_idea_layout(
+    State(state): State<Shared>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    Json(layout): Json<Layout>,
+) -> ApiResult<StatusCode> {
+    let idea = find_idea(&state, &id)?;
+    let json = serde_json::to_vec_pretty(&layout).map_err(|e| anyhow!(e))?;
+    state.write_own(&ideas::layout_path(&idea), &json)?;
+    state.reload();
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn put_idea_sketches(
+    State(state): State<Shared>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    Json(sketches): Json<serde_json::Value>,
+) -> ApiResult<StatusCode> {
+    let idea = find_idea(&state, &id)?;
+    let json = serde_json::to_vec_pretty(&sketches).map_err(|e| anyhow!(e))?;
+    state.write_own(&ideas::sketches_path(&idea), &json)?;
+    state.reload();
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum IdeaAction {
+    Fork,
+    DropFork,
+    UpdateFromMain,
+    Resolve,
+    Duplicate,
+    Promote,
+    BackToDraft,
+}
+
+#[derive(Deserialize)]
+struct IdeaActionRequest {
+    action: IdeaAction,
+    /// `resolve`: index of the conflict and whether to take main's version.
+    index: Option<usize>,
+    #[serde(default)]
+    take_theirs: bool,
+}
+
+async fn post_idea_action(
+    State(state): State<Shared>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    Json(req): Json<IdeaActionRequest>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let root = state.root();
+    let mut idea = find_idea(&state, &id)?;
+    let w = |p: &Path, b: &[u8]| state.write_own(p, b);
+    let bad = |e: anyhow::Error| bad_request(format!("{e:#}"));
+    let result = match req.action {
+        IdeaAction::Fork => {
+            ideas::fork(&root, &idea, &w).map_err(bad)?;
+            serde_json::json!({})
+        }
+        IdeaAction::DropFork => {
+            ensure_editable(&state, &id)?;
+            ideas::drop_fork(&idea).map_err(bad)?;
+            serde_json::json!({})
+        }
+        IdeaAction::UpdateFromMain => {
+            ensure_editable(&state, &id)?;
+            let conflicts = ideas::update_from_main(&root, &idea, &w).map_err(bad)?;
+            serde_json::json!({ "conflicts": conflicts.len() })
+        }
+        IdeaAction::Resolve => {
+            ensure_editable(&state, &id)?;
+            let index = req.index.ok_or_else(|| bad_request("missing index"))?;
+            ideas::resolve(&idea, index, req.take_theirs, &w).map_err(bad)?;
+            serde_json::json!({})
+        }
+        IdeaAction::Duplicate => {
+            let copy = ideas::duplicate(&root, &idea, idea_track(&state), &w).map_err(bad)?;
+            serde_json::json!({ "id": copy.meta.id })
+        }
+        IdeaAction::Promote => {
+            let cs = ideas::promote(&root, &mut idea, &w).map_err(bad)?;
+            let snap = state.reload();
+            state.broadcast(&["ideas", "changesets"], &snap);
+            return Ok(Json(serde_json::json!({ "changeset": cs.id })));
+        }
+        IdeaAction::BackToDraft => {
+            ideas::back_to_draft(&mut idea, &w).map_err(bad)?;
+            serde_json::json!({})
+        }
+    };
+    ideas_changed(&state);
+    Ok(Json(result))
 }
 
 #[derive(Deserialize)]

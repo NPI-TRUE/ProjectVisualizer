@@ -30,6 +30,12 @@
       "$ref": "#/$defs/CheckConfig",
       "default": {}
     },
+    "ideas": {
+      "$ref": "#/$defs/IdeasConfig",
+      "default": {
+        "track": false
+      }
+    },
     "runs": {
       "description": "Where experiment results come from.",
       "type": "array",
@@ -140,6 +146,17 @@
           "items": {
             "type": "string"
           }
+        }
+      }
+    },
+    "IdeasConfig": {
+      "description": "The user's ideas (`.viz/ideas/`).",
+      "type": "object",
+      "properties": {
+        "track": {
+          "description": "Version the ideas with git (default: they are a personal notebook, ignored by git, so\nthey stay the same when switching branch).",
+          "type": "boolean",
+          "default": false
         }
       }
     },

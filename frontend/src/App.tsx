@@ -17,7 +17,7 @@ import type {
 } from "@excalidraw/excalidraw/types";
 import "@excalidraw/excalidraw/index.css";
 
-import { api, connect, type Activity, type ChangedPart, type Layout, type Snapshot } from "./api";
+import { api, connect, type Activity, type ChangedPart, type Fork, type Layout, type Snapshot } from "./api";
 import {
   activityElements,
   boxElementId,
@@ -35,6 +35,8 @@ import { ComponentPanel, GroupPanel } from "./ComponentPanel";
 import { ProposalsPanel } from "./ProposalsPanel";
 import { FilePreview, type PreviewTarget } from "./FilePreview";
 import { CanvasProposalDialog, draftFromSelection, type CanvasDraft } from "./CanvasProposal";
+import { IdeasPanel } from "./IdeasPanel";
+import { ForkComponentPanel } from "./ForkEditor";
 import { Logo } from "./Logo";
 import "./styles.css";
 
@@ -44,6 +46,18 @@ const GLOW_MS = 5000;
 const MAX_ACTIVITY = 300;
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+
+/** Fork of an idea, if it exists. */
+const forkOf = (snap: Snapshot | null, ideaId: string | null): Fork | null =>
+  (ideaId && snap?.ideas.find((i) => i.id === ideaId)?.fork) || null;
+
+/** What the canvas shows: the main architecture, or the fork of an idea (fork mode). */
+function sourceOf(snap: Snapshot, ideaId: string | null) {
+  const fork = forkOf(snap, ideaId);
+  return fork
+    ? { view: fork.view, layout: fork.layout, sketches: fork.sketches }
+    : { view: snap.view, layout: snap.layout, sketches: snap.sketches };
+}
 
 export default function App() {
   const [excalidraw, setExcalidraw] = useState<ExcalidrawImperativeAPI | null>(null);
@@ -59,6 +73,14 @@ export default function App() {
   const [showDiagnostics, setShowDiagnostics] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [showIdeas, setShowIdeas] = useState(false);
+  const [ideasCollapsed, setIdeasCollapsed] = useState(false);
+  const [openIdeaId, setOpenIdeaId] = useState<string | null>(null);
+  // Idea whose fork is on the canvas (fork mode), null for the main architecture.
+  const [forkId, setForkId] = useState<string | null>(null);
+  const forkRef = useRef<string | null>(null);
+  // Diagram last rendered, to skip re-renders when only the notes of the ideas changed.
+  const lastViewKeyRef = useRef("");
 
   const projectRef = useRef<Snapshot | null>(null);
   const layoutRef = useRef<Layout>({ nodes: {} });
@@ -93,18 +115,20 @@ export default function App() {
     async (snap: Snapshot, sketchesFromServer: boolean) => {
       if (!excalidraw) return;
       const seq = ++renderSeqRef.current;
-      const { elements: generated, boxes, hidden } = await buildDiagram(snap.view, layoutRef.current, snap.config);
+      const source = sourceOf(snap, forkRef.current);
+      lastViewKeyRef.current = `${forkRef.current}:${JSON.stringify(source.view)}`;
+      const { elements: generated, boxes, hidden } = await buildDiagram(source.view, layoutRef.current, snap.config);
       if (seq !== renderSeqRef.current) return; // a newer render started meanwhile
 
       let sketches: ExcalidrawElement[];
       if (sketchesFromServer) {
         sketches = restoreElements(
-          (snap.sketches.elements ?? []) as ExcalidrawElement[],
+          (source.sketches.elements ?? []) as ExcalidrawElement[],
           null,
         ) as ExcalidrawElement[];
-        const files = Object.values(snap.sketches.files ?? {}) as BinaryFileData[];
+        const files = Object.values(source.sketches.files ?? {}) as BinaryFileData[];
         if (files.length) excalidraw.addFiles(files);
-        lastSketchesRef.current = serializeSketches(sketches, snap.sketches.files ?? {});
+        lastSketchesRef.current = serializeSketches(sketches, source.sketches.files ?? {});
       } else {
         sketches = excalidraw.getSceneElements().filter((e) => !isGenerated(e));
       }
@@ -202,12 +226,39 @@ export default function App() {
           setShowProposals(true);
         }
         seenPendingRef.current = new Set(pending);
+        if (forkRef.current) {
+          if (!forkOf(snap, forkRef.current)) {
+            // The idea (or its fork) is gone: back to the main architecture.
+            forkRef.current = null;
+            setForkId(null);
+            layoutRef.current = structuredClone(snap.layout);
+            void render(snap, true);
+            return;
+          }
+          // In fork mode the layout and the sketches of main are not shown.
+          if (all) layoutRef.current = structuredClone(sourceOf(snap, forkRef.current).layout);
+          const key = `${forkRef.current}:${JSON.stringify(sourceOf(snap, forkRef.current).view)}`;
+          if (!all && key === lastViewKeyRef.current) return;
+          void render(snap, all);
+          return;
+        }
+        // Notes of the ideas or a branch switch alone do not change the main diagram.
+        if (!all && [...changed].every((c) => c === "ideas" || c === "git")) return;
         if (all || changed.has("layout")) layoutRef.current = structuredClone(snap.layout);
         void render(snap, all || changed.has("sketches"));
       },
       setConnected,
     );
   }, [excalidraw, render, refreshGlow]);
+
+  /** Saves the layout of what is on the canvas (main or the idea's fork). */
+  const saveLayout = useCallback(() => {
+    const ideaId = forkRef.current;
+    const layout = layoutRef.current;
+    return (ideaId ? api.ideas.saveLayout(ideaId, layout) : api.saveLayout(layout)).catch((e) =>
+      notify(`Could not save the layout: ${e.message}`),
+    );
+  }, [notify]);
 
   /** Saves moved boxes and sketches; restores generated elements edited by hand. */
   const persist = useCallback(async () => {
@@ -238,26 +289,29 @@ export default function App() {
         moved = true;
       }
     }
-    if (moved) {
-      api.saveLayout(layoutRef.current).catch((e) => notify(`Could not save the layout: ${e.message}`));
-    }
+    const ideaId = forkRef.current;
+    if (moved) saveLayout();
 
     const sketches = elements.filter((e) => !isGenerated(e));
     const files = excalidraw.getFiles();
     const json = serializeSketches(sketches, files);
     if (json !== lastSketchesRef.current) {
       lastSketchesRef.current = json;
-      api.saveSketches(JSON.parse(json)).catch((e) => notify(`Could not save the sketches: ${e.message}`));
+      (ideaId ? api.ideas.saveSketches(ideaId, JSON.parse(json)) : api.saveSketches(JSON.parse(json))).catch((e) =>
+        notify(`Could not save the sketches: ${e.message}`),
+      );
     }
 
     if (tampered) {
       notify(
-        "Generated elements mirror .viz/architecture.yaml: to change them, edit the file or ask the agent.",
+        ideaId
+          ? "In an idea, change boxes from the panel on the right (click a box), or draw new ones and click “Add drawing to idea”."
+          : "Generated elements mirror .viz/architecture.yaml: to change them, edit the file or ask the agent.",
       );
     }
     // Re-render to restore tampered elements and to make groups follow moved boxes.
     if (tampered || moved) void render(snap, false);
-  }, [excalidraw, notify, render]);
+  }, [excalidraw, notify, render, saveLayout]);
 
   /** Shows the details of a component (closing the other panels). */
   const openComponent = useCallback((cid: string) => {
@@ -314,9 +368,10 @@ export default function App() {
         else current.delete(g);
       }
       layoutRef.current = { ...layoutRef.current, collapsed: [...current].sort() };
-      api.saveLayout(layoutRef.current).catch((e) => notify(`Could not save the layout: ${e.message}`));
+      void saveLayout();
+      const view = sourceOf(snap, forkRef.current).view;
       // Panels of what just disappeared from the diagram.
-      if (collapse && selectedRef.current && groups.includes(snap.view.architecture.components.find((c) => c.id === selectedRef.current)?.group ?? "")) {
+      if (collapse && selectedRef.current && groups.includes(view.architecture.components.find((c) => c.id === selectedRef.current)?.group ?? "")) {
         selectedRef.current = null;
         setSelected(null);
       }
@@ -332,7 +387,7 @@ export default function App() {
           : undefined;
       excalidraw.scrollToContent(target, { fitToContent: !target || !collapse, animate: true });
     },
-    [excalidraw, notify, render],
+    [excalidraw, render, saveLayout],
   );
 
   const selectComponent = useCallback(
@@ -341,7 +396,8 @@ export default function App() {
       // Hidden in a collapsed group: expand it first.
       const hiddenIn = hiddenRef.current[cid];
       if (hiddenIn) {
-        const gid = projectRef.current?.view.architecture.components.find((c) => c.id === cid)?.group;
+        const snap = projectRef.current;
+        const gid = snap && sourceOf(snap, forkRef.current).view.architecture.components.find((c) => c.id === cid)?.group;
         if (gid) await setCollapsed([gid], false, false);
       }
       const el = excalidraw.getSceneElements().find((e) => e.id === componentElementId(cid));
@@ -429,10 +485,39 @@ export default function App() {
     if (!snap) return;
     // Positions only: collapsed groups stay collapsed.
     layoutRef.current = { nodes: {}, collapsed: layoutRef.current.collapsed };
-    await api.saveLayout(layoutRef.current);
+    await saveLayout();
     await render(snap, false);
     excalidraw?.scrollToContent(undefined, { fitToContent: true, animate: true });
-  }, [excalidraw, render]);
+  }, [excalidraw, render, saveLayout]);
+
+  /** Enters fork mode for an idea (null: back to the main architecture). */
+  const showFork = useCallback(
+    async (ideaId: string | null) => {
+      const snap = projectRef.current;
+      if (!snap || ideaId === forkRef.current) return;
+      // Save what was edited in the current mode before switching.
+      clearTimeout(persistTimerRef.current);
+      await persist();
+      excalidraw?.updateScene({ appState: { selectedElementIds: {} }, captureUpdate: CaptureUpdateAction.NEVER });
+      forkRef.current = ideaId && forkOf(snap, ideaId) ? ideaId : null;
+      setForkId(forkRef.current);
+      selectedRef.current = null;
+      selectedGroupRef.current = null;
+      setSelected(null);
+      setSelectedGroup(null);
+      layoutRef.current = structuredClone(sourceOf(snap, forkRef.current).layout);
+      await render(snap, true);
+    },
+    [excalidraw, persist, render],
+  );
+
+  const selectInIdea = useCallback(
+    async (ideaId: string, cid: string) => {
+      if (forkRef.current !== ideaId) await showFork(ideaId);
+      await selectComponent(cid);
+    },
+    [showFork, selectComponent],
+  );
 
   const openInEditor = useCallback(
     (path: string, line?: number) => api.open(path, line).catch((e) => notify(e.message)),
@@ -447,6 +532,44 @@ export default function App() {
       draftFromSelection(excalidraw.getSceneElements(), excalidraw.getAppState().selectedElementIds, snap.view.architecture),
     );
   }, [excalidraw]);
+
+  /** Fork mode: the selected drawing becomes part of the fork right away; free text goes to the note. */
+  const addDrawingToIdea = useCallback(async () => {
+    const snap = projectRef.current;
+    const ideaId = forkRef.current;
+    const idea = snap?.ideas.find((i) => i.id === ideaId);
+    if (!excalidraw || !idea?.fork) return;
+    const d = draftFromSelection(
+      excalidraw.getSceneElements(),
+      excalidraw.getAppState().selectedElementIds,
+      idea.fork.view.architecture,
+    );
+    if (!d.operations.length && !d.extraNote.length) {
+      notify("Nothing to add: draw boxes with a text inside, or arrows between boxes, then select them.");
+      return;
+    }
+    try {
+      if (d.operations.length) await api.ideas.apply(idea.id, d.operations);
+      if (d.extraNote.length) {
+        const text = d.extraNote.map((t) => `- ${t}`).join("\n");
+        await api.ideas.update(idea.id, { note: idea.note.trim() ? `${idea.note.trimEnd()}\n\n${text}\n` : `${text}\n` });
+      }
+      const consumed = new Set(d.consumed);
+      excalidraw.updateScene({
+        elements: excalidraw.getSceneElements().filter((e) => !consumed.has(e.id)),
+        appState: { selectedElementIds: {} },
+        captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+      });
+      const n = d.operations.length;
+      notify(
+        [n && `${n} ${n === 1 ? "change" : "changes"} added to the idea.`, d.extraNote.length && "Text added to the note.", ...d.warnings]
+          .filter(Boolean)
+          .join(" "),
+      );
+    } catch (e) {
+      notify(`Could not change the idea: ${(e as Error).message}`);
+    }
+  }, [excalidraw, notify]);
 
   const createProposal = useCallback(
     async (title: string, note: string) => {
@@ -483,9 +606,22 @@ export default function App() {
     api.init().catch((e) => notify(`Initialization failed: ${e.message}`));
   }, [notify]);
 
-  const component = project?.view.architecture.components.find((c) => c.id === selected) ?? null;
-  const group = project?.view.architecture.groups.find((g) => g.id === selectedGroup) ?? null;
-  const groupIds = project?.view.architecture.groups.map((g) => g.id) ?? [];
+  const forkIdea = (forkId && project?.ideas.find((i) => i.id === forkId && i.fork)) || null;
+  const shownView = project ? sourceOf(project, forkIdea ? forkId : null).view : null;
+  // Panels in fork mode read the fork (with its diff marks) instead of the open proposals.
+  const shownProject = project && forkIdea?.fork ? { ...project, view: forkIdea.fork.view } : project;
+  const component = shownView?.architecture.components.find((c) => c.id === selected) ?? null;
+  const group = shownView?.architecture.groups.find((g) => g.id === selectedGroup) ?? null;
+  const groupIds = shownView?.architecture.groups.map((g) => g.id) ?? [];
+  const implementingIdeas = project?.ideas.filter((i) => i.state === "implementing").length ?? 0;
+  const branchIdea = project?.branch ? project.ideas.find((i) => i.branch === project.branch) : undefined;
+  const forkLocked = forkIdea?.state === "implementing" || forkIdea?.state === "integrated";
+
+  const openIdeas = (ideaId: string | null = openIdeaId) => {
+    setShowIdeas(true);
+    setIdeasCollapsed(false);
+    setOpenIdeaId(ideaId);
+  };
   const pendingCount = project?.changesets.filter((c) => c.status === "pending" || c.status === "draft").length ?? 0;
   const openCount = project?.changesets.filter((c) => c.status === "approved" || c.status === "in_progress").length ?? 0;
 
@@ -512,7 +648,7 @@ export default function App() {
 
   return (
     <div
-      className={`pviz-root theme-${theme}`}
+      className={`pviz-root theme-${theme} ${showIdeas ? (ideasCollapsed ? "pviz-ideas-collapsed" : "pviz-ideas-open") : ""} ${forkIdea ? "pviz-fork-mode" : ""}`}
       onPointerDownCapture={onPointerDownCapture}
       onPointerUpCapture={onPointerUpCapture}
     >
@@ -527,13 +663,22 @@ export default function App() {
         renderTopRightUI={() =>
           project ? (
             <div className="pviz-top-right">
-              {project.initialized && sketchSelection > 0 && (
+              {project.initialized && sketchSelection > 0 && !forkIdea && (
                 <button
                   className="pviz-chip-button propose"
                   onClick={openDraft}
                   title="Turn the selected drawing (boxes with text, arrows) into a change proposal"
                 >
                   Propose from drawing
+                </button>
+              )}
+              {sketchSelection > 0 && forkIdea && !forkLocked && (
+                <button
+                  className="pviz-chip-button propose"
+                  onClick={addDrawingToIdea}
+                  title="Boxes with text become components of the idea, arrows become edges, free text goes to the note"
+                >
+                  Add drawing to idea
                 </button>
               )}
               {project.initialized && (
@@ -545,6 +690,15 @@ export default function App() {
                   Proposals
                   {pendingCount > 0 && <span className="pviz-count-badge">{pendingCount}</span>}
                   {!pendingCount && openCount > 0 && <span className="pviz-count-badge muted">{openCount}</span>}
+                </button>
+              )}
+              {project.branch && (
+                <button
+                  className={`pviz-chip-button pviz-branch-chip ${branchIdea ? "idea" : ""}`}
+                  title={branchIdea ? `Branch of the idea “${branchIdea.title}”` : "Current git branch"}
+                  onClick={() => branchIdea && openIdeas(branchIdea.id)}
+                >
+                  ⎇ {project.branch}
                 </button>
               )}
               <div className="pviz-project-chip" title={project.root}>
@@ -675,7 +829,19 @@ export default function App() {
         />
       )}
 
-      {!showProposals && component && project && (
+      {!showProposals && component && project && forkIdea && (
+        <ForkComponentPanel
+          key={`${forkIdea.id}:${component.id}`}
+          idea={forkIdea}
+          component={component}
+          onClose={closePanel}
+          onSelectComponent={selectComponent}
+          onCollapseGroup={(gid) => setCollapsed([gid], true)}
+          notify={notify}
+        />
+      )}
+
+      {!showProposals && component && project && !forkIdea && (
         <ComponentPanel
           onShowProposals={toggleProposals}
           component={component}
@@ -689,15 +855,71 @@ export default function App() {
         />
       )}
 
-      {!showProposals && group && project && (
+      {!showProposals && group && shownProject && (
         <GroupPanel
           group={group}
-          project={project}
+          project={shownProject}
           activity={activity}
           onClose={closePanel}
           onSelectComponent={selectComponent}
           onExpand={() => setCollapsed([group.id], false)}
         />
+      )}
+
+      {project?.initialized && (
+        <button
+          className={`pviz-chip-button pviz-ideas-chip ${showIdeas ? "active" : ""}`}
+          onClick={() => (showIdeas && !ideasCollapsed ? setShowIdeas(false) : openIdeas())}
+          title="Ideas: notes and experimental forks of the architecture"
+        >
+          Ideas
+          {implementingIdeas > 0 && <span className="pviz-count-badge muted">{implementingIdeas}</span>}
+        </button>
+      )}
+
+      {showIdeas && project?.initialized && (
+        <IdeasPanel
+          project={project}
+          openId={openIdeaId}
+          onOpenIdea={setOpenIdeaId}
+          forkId={forkIdea ? forkId : null}
+          onShowFork={(id) => void showFork(id)}
+          collapsed={ideasCollapsed}
+          onCollapse={setIdeasCollapsed}
+          onClose={() => setShowIdeas(false)}
+          onSelectComponent={(ideaId, cid) => void selectInIdea(ideaId, cid)}
+          onShowProposals={() => {
+            if (!showProposals) toggleProposals();
+          }}
+          notify={notify}
+        />
+      )}
+
+      {forkIdea && (
+        <div
+          className="pviz-fork-banner"
+          title={
+            forkLocked
+              ? "The idea is being implemented: its fork is read-only"
+              : "You are editing the fork of an idea: changes don't touch the main architecture"
+          }
+        >
+          <span className="pviz-fork-label">Idea</span>
+          <button className="pviz-fork-title" onClick={() => openIdeas(forkIdea.id)} title="Open the note">
+            {forkIdea.title}
+          </button>
+          <span className="pviz-fork-meta">
+            {forkLocked
+              ? "read-only"
+              : (() => {
+                  const n = forkIdea.fork?.changes.length ?? 0;
+                  return n ? `${n} ${n === 1 ? "change" : "changes"}` : "no changes";
+                })()}
+          </span>
+          <button className="pviz-fork-button" onClick={() => void showFork(null)}>
+            Back to main
+          </button>
+        </div>
       )}
 
       {preview && (

@@ -32,6 +32,9 @@ pub struct Config {
     #[serde(default)]
     pub check: CheckConfig,
 
+    #[serde(default)]
+    pub ideas: IdeasConfig,
+
     /// Where experiment results come from.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub runs: Vec<RunSource>,
@@ -86,6 +89,15 @@ pub enum Shape {
     Rectangle,
     Ellipse,
     Diamond,
+}
+
+/// The user's ideas (`.viz/ideas/`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+pub struct IdeasConfig {
+    /// Version the ideas with git (default: they are a personal notebook, ignored by git, so
+    /// they stay the same when switching branch).
+    #[serde(default)]
+    pub track: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]

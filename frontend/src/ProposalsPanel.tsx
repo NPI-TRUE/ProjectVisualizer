@@ -106,7 +106,13 @@ function ChangesetCard({
       </div>
       <div className="pviz-cs-meta">
         <code>{cs.id}</code>
-        {cs.origin === "canvas" ? " · drawn on the canvas" : cs.author ? ` · ${cs.author}` : ""}
+        {cs.origin === "canvas"
+          ? " · drawn on the canvas"
+          : cs.origin === "idea"
+            ? ` · from idea ${cs.idea ?? ""}`
+            : cs.author
+              ? ` · ${cs.author}`
+              : ""}
         {cs.created && ` · ${formatDate(cs.created)}`}
       </div>
       {!compact && cs.note && <p className="pviz-cs-note">{cs.note}</p>}
@@ -152,7 +158,7 @@ function ChangesetCard({
   );
 }
 
-function OperationRow({ op, onSelectComponent }: { op: Operation; onSelectComponent: (id: string) => void }) {
+export function OperationRow({ op, onSelectComponent }: { op: Operation; onSelectComponent: (id: string) => void }) {
   const comp = (id: string) => (
     <button className="pviz-link" onClick={() => onSelectComponent(id)}>
       {id}
@@ -200,6 +206,12 @@ function OperationRow({ op, onSelectComponent }: { op: Operation; onSelectCompon
       return (
         <>
           {sign("added")} group “{op.group.label ?? op.group.id}”
+        </>
+      );
+    case "modify_group":
+      return (
+        <>
+          {sign("modified")} group {op.id}: label{op.set.label ? ` “${op.set.label}”` : " removed"}
         </>
       );
     case "remove_group":

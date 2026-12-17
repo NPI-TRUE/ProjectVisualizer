@@ -65,6 +65,13 @@
     },
     "sketch": {
       "description": "Canvas proposals: the Excalidraw elements drawn by the user, as they were."
+    },
+    "idea": {
+      "description": "Proposals created from an idea (`.viz/ideas/`): its id.",
+      "type": [
+        "string",
+        "null"
+      ]
     }
   },
   "required": [
@@ -84,6 +91,11 @@
           "description": "Drawn by the user on the canvas.",
           "type": "string",
           "const": "canvas"
+        },
+        {
+          "description": "Created from one of the user's ideas.",
+          "type": "string",
+          "const": "idea"
         }
       ]
     },
@@ -259,6 +271,28 @@
           ]
         },
         {
+          "description": "Changes only the fields present in `set`.",
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "modify_group"
+            },
+            "id": {
+              "type": "string"
+            },
+            "set": {
+              "$ref": "#/$defs/GroupPatch"
+            }
+          },
+          "required": [
+            "op",
+            "id",
+            "set"
+          ]
+        },
+        {
+          "description": "Components of the group stay, without a group.",
           "type": "object",
           "properties": {
             "op": {
@@ -370,6 +404,7 @@
       ]
     },
     "ComponentPatch": {
+      "description": "Fields to change; an empty string removes an optional text field.",
       "type": "object",
       "properties": {
         "label": {
@@ -477,6 +512,17 @@
       "required": [
         "id"
       ]
+    },
+    "GroupPatch": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
     }
   }
 }

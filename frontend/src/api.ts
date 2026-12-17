@@ -83,13 +83,16 @@ export type Operation =
   | { op: "add_edge"; edge: Edge }
   | { op: "remove_edge"; edge: { from: string; to: string } }
   | { op: "add_group"; group: Group }
+  | { op: "modify_group"; id: string; set: { label?: string } }
   | { op: "remove_group"; id: string };
 
 export interface Changeset {
   id: string;
   title: string;
   note?: string;
-  origin: "chat" | "canvas";
+  origin: "chat" | "canvas" | "idea";
+  /** Proposals created from an idea: its id. */
+  idea?: string;
   author?: string;
   status: ChangesetStatus;
   created?: string;
@@ -118,6 +121,53 @@ export interface Overlay {
 
 export const edgeKey = (from: string, to: string) => `${from}->${to}`;
 
+export type IdeaState = "draft" | "implementing" | "integrated" | "abandoned";
+
+/** An element changed both in the fork and in main. */
+export interface Conflict {
+  kind: "component" | "group";
+  id: string;
+  field?: string;
+  /** Fork's value (null = absent). */
+  mine: unknown;
+  /** Main's value (null = absent). */
+  theirs: unknown;
+}
+
+export interface Fork {
+  architecture: Architecture;
+  /** Text of the fork file. */
+  yaml: string;
+  /** The fork with the user's changes marked. */
+  view: Overlay;
+  /** diff(base, fork). */
+  changes: Operation[];
+  /** Changes of main since the fork. */
+  behind: number;
+  /** Elements changed on both sides if main were merged now. */
+  merge_conflicts: number;
+  /** Conflicts of the last "Update from main" still to review. */
+  conflicts: Conflict[];
+  layout: Layout;
+  sketches: { elements?: unknown[]; files?: Record<string, unknown> };
+}
+
+export interface Idea {
+  id: string;
+  title: string;
+  created?: string;
+  updated?: string;
+  derived_from?: string;
+  branch?: string;
+  base_branch?: string;
+  changeset?: string;
+  folder: string;
+  note: string;
+  state: IdeaState;
+  changeset_status: ChangesetStatus | null;
+  fork: Fork | null;
+}
+
 export interface Snapshot {
   initialized: boolean;
   root: string;
@@ -132,9 +182,21 @@ export interface Snapshot {
   diagnostics: Diagnostic[];
   changesets: Changeset[];
   view: Overlay;
+  ideas: Idea[];
+  /** Current git branch (null: detached HEAD or not a git repo). */
+  branch: string | null;
 }
 
-export type ChangedPart = "all" | "config" | "architecture" | "layout" | "sketches" | "changesets" | "files";
+export type ChangedPart =
+  | "all"
+  | "config"
+  | "architecture"
+  | "layout"
+  | "sketches"
+  | "changesets"
+  | "files"
+  | "ideas"
+  | "git";
 
 export interface ProjectMessage {
   type: "project";
@@ -194,7 +256,35 @@ export const api = {
     request<{ id: string }>("POST", "/api/changesets/canvas", body),
   review: (id: string, decision: "approve" | "reject", note?: string) =>
     request<Snapshot>("POST", `/api/changesets/${encodeURIComponent(id)}/review`, { decision, note }),
+  ideas: {
+    create: (title: string) => request<{ id: string }>("POST", "/api/ideas", { title }),
+    update: (id: string, body: { title?: string; note?: string }) => request<void>("PUT", ideaUrl(id), body),
+    remove: (id: string) => request<void>("DELETE", ideaUrl(id)),
+    setArchitecture: (id: string, body: { architecture: Architecture } | { yaml: string }) =>
+      request<void>("PUT", ideaUrl(id, "architecture"), body),
+    apply: (id: string, operations: Operation[]) => request<void>("POST", ideaUrl(id, "operations"), { operations }),
+    saveLayout: (id: string, layout: Layout) => request<void>("PUT", ideaUrl(id, "layout"), layout),
+    saveSketches: (id: string, sketches: unknown) => request<void>("PUT", ideaUrl(id, "sketches"), sketches),
+    action: (id: string, action: IdeaAction, extra?: { index?: number; take_theirs?: boolean }) =>
+      request<{ id?: string; changeset?: string; conflicts?: number }>("POST", ideaUrl(id, "action"), {
+        action,
+        ...extra,
+      }),
+  },
 };
+
+export type IdeaAction =
+  | "fork"
+  | "drop_fork"
+  | "update_from_main"
+  | "resolve"
+  | "duplicate"
+  | "promote"
+  | "back_to_draft";
+
+function ideaUrl(id: string, sub?: string) {
+  return `/api/ideas/${encodeURIComponent(id)}${sub ? `/${sub}` : ""}`;
+}
 
 /** WebSocket with automatic reconnection. */
 export function connect(

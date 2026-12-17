@@ -260,6 +260,10 @@ pub struct Snapshot {
     pub changesets: Vec<Changeset>,
     /// Architecture with the open changesets applied, plus diff marks.
     pub view: Overlay,
+    /// The user's ideas (`.viz/ideas/`), with their forks.
+    pub ideas: Vec<crate::ideas::IdeaView>,
+    /// Current git branch (`None`: detached HEAD or not a git repo).
+    pub branch: Option<String>,
     /// All files of the repo (relative paths), to tell new files from edited ones.
     #[serde(skip)]
     pub index: HashSet<String>,
@@ -356,6 +360,8 @@ impl Loader {
                 diagnostics,
                 changesets: Vec::new(),
                 view: Overlay::default(),
+                ideas: Vec::new(),
+                branch: None,
                 index: HashSet::new(),
                 symbol_files: HashSet::new(),
             };
@@ -391,6 +397,9 @@ impl Loader {
             ));
         }
 
+        let branch = crate::ideas::current_branch(root);
+        let ideas = crate::ideas::views(root, &architecture, &changesets, branch.as_deref(), &mut diagnostics);
+
         // Files of proposed components may not exist yet: no broken-link warnings for them.
         let proposed: HashSet<&str> = view
             .components
@@ -425,6 +434,8 @@ impl Loader {
             diagnostics,
             changesets,
             view,
+            ideas,
+            branch,
             index: index.into_iter().collect(),
             symbol_files,
         }

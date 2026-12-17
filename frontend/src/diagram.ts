@@ -458,7 +458,9 @@ export async function buildDiagram(view: Overlay, layout: Layout, config: Config
         id: badgeId(g.key),
         x: b.x,
         y: b.y - 22,
-        text: `~ ${changed} ${changed === 1 ? "component" : "components"} in open proposals`,
+        text: `~ ${changed} ${changed === 1 ? "component" : "components"} ${
+          Object.values(view.components).some((m) => m.changeset.startsWith("idea-")) ? "changed" : "in open proposals"
+        }`,
         fontSize: 13,
         strokeColor: MARK_STYLE.modified.color,
         locked: true,
@@ -494,7 +496,10 @@ export async function buildDiagram(view: Overlay, layout: Layout, config: Config
         id: badgeId(c.id),
         x: b.x,
         y: b.y - 22,
-        text: `${st.symbol} ${st.label} · ${mark.changeset} · ${STATUS_LABEL[mark.status]}`,
+        // In the fork of an idea the marks are the idea's own changes: no proposal to cite.
+        text: mark.changeset.startsWith("idea-")
+          ? `${st.symbol} ${st.label}`
+          : `${st.symbol} ${st.label} · ${mark.changeset} · ${STATUS_LABEL[mark.status]}`,
         fontSize: 13,
         strokeColor: st.color,
         locked: true,

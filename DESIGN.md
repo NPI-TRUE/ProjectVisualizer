@@ -1,6 +1,6 @@
 # ProjectVisualizer (`pviz`) — Design
 
-> Status: phases 0–3 implemented (see §7). Last updated: 2026-12-17
+> Status: phases 0–4 implemented (phase 4 without direct editing on the canvas, see §8). Last updated: 2026-12-17
 
 ## 1. Goal
 
@@ -69,7 +69,9 @@ Principles:
 │   ├── cs-0001.yaml
 │   └── cs-0002.yaml
 ├── layout.json          # positions of nodes moved by hand (managed by the UI)
-└── sketches.excalidraw  # user's free drawings / notes (not semantic)
+├── sketches.excalidraw  # user's free drawings / notes (not semantic)
+└── ideas/               # user's notes and experimental forks of the architecture (§7, ignored by git)
+    └── idea-0001-split-reward/
 ```
 
 ### 3.1 `config.yaml`
@@ -139,7 +141,8 @@ groups:
 ```yaml
 id: cs-0004
 title: Add a separate reward model
-origin: chat              # chat | canvas
+origin: chat              # chat | canvas | idea
+idea: idea-0003           # only with origin: idea (§7)
 author: claude-code       # or "user"
 status: pending           # draft | pending | approved | in_progress | done | rejected
 created: 2026-12-16T18:30:00Z
@@ -200,6 +203,7 @@ Visual diff of open changesets:
   If `.viz/` does not exist: an "Initialize project" button.
 - **Canvas** in the middle, Excalidraw toolbar on top.
 - **Left menu**: projects, export, settings (approval mode, agents).
+- **Left sidebar — Ideas** (§7.3): list of the ideas and the open idea's note.
 - **Right sidebar** (when clicking a box): description, linked files (preview + "open in
   editor"), recent commits on those files, charts of the linked runs, changesets touching it.
 - **Pending changes panel**: list of changesets with *approve / reject / comment*.
@@ -232,6 +236,8 @@ Visual diff of open changesets:
 | `wait_for_approval(id, timeout)` | blocks until the user approves/rejects (with timeout) |
 | `complete_changeset(id)` | `done` + merge into `architecture.yaml` |
 | `check_consistency()` | orphan files, broken links (files and symbols), changesets left `in_progress` |
+| `list_ideas()` / `get_idea(id)` | the user's ideas: note, fork, the operations it implies and its conflicts with main (§7.4) |
+| `implement_idea(id)` | creates the changeset of an idea and returns the branch to work on (§7.4) |
 | `list_runs(component?)` / `get_run_summary(id)` | experiment results |
 
 If `wait_for_approval` times out, the agent stops and asks the user to approve in the UI.
@@ -299,7 +305,177 @@ Runs are linked to components through `runs:` (glob on the W&B name/group/tag) o
 
 **Other adapters** (later phases): CSV, TensorBoard, MLflow.
 
-## 7. Phases
+## 7. Ideas
+
+A space to think about architecture changes *before* deciding what to do: a free note and,
+optionally, a **fork** of the current architecture that the user edits by hand without touching
+the real one. When an idea is convincing, the user tells the agent "implement idea X" and the
+agent implements it in a dedicated branch.
+
+| | Proposal (changeset) | Idea |
+|---|---|---|
+| Purpose | a precise change to implement | reasoning, experimenting, comparing alternatives |
+| Content | a list of `operations` | a markdown note + optionally a full copy of the architecture |
+| Written mostly by | the agent | the user |
+| Lifecycle | draft → pending → approved → done | draft → implementing (branch) → integrated / abandoned |
+
+**A fork stores the final state, not operations.** The user edits freely, without thinking in
+terms of add/remove; the operations are computed only when the idea is implemented, as the
+difference between the state at the time of the fork (`base.yaml`) and the fork.
+
+### 7.1 Files (`.viz/ideas/`)
+
+```
+.viz/ideas/
+└── idea-0003-split-reward/      # idea-NNNN-<slug of the title at creation>
+    ├── note.md                  # front matter + free markdown text
+    ├── architecture.yaml        # the fork (same schema as .viz/architecture.yaml), optional
+    ├── base.yaml                # main architecture when forked (or last updated from main)
+    ├── layout.json              # positions / collapsed groups in the fork (copied from main at fork time)
+    ├── sketches.excalidraw      # free drawings made while the fork is open
+    └── conflicts.yaml           # conflicts of the last "Update from main" still to review
+```
+
+```markdown
+---
+id: idea-0003
+title: Split the reward computation
+created: 2026-12-17T10:00:00Z
+updated: 2026-12-17T11:20:00Z
+derived_from: idea-0001      # set by "Duplicate"
+branch: idea/split-reward    # set by implement_idea
+base_branch: master          # the branch it was created from
+base_commit: 3f2c…           # commit the branch started from (tells "merged" from "no commits yet")
+changeset: cs-0012           # set by implement_idea / "Promote to proposal"
+---
+The reward is computed inside the trainer: moving it to its own module would let us
+swap reward models without touching the training loop. Open question: ...
+```
+
+- **Ignored by git by default**: the first idea creates `.viz/ideas/.gitignore` containing `*`,
+  so the folder ignores itself without touching the repo's `.gitignore` (which would otherwise
+  be a pending change, blocking `implement_idea`). Ideas are a personal notebook and must stay the same when switching branch:
+  if they were tracked, the idea branch would show the committed (possibly stale) version of the
+  ideas and the implementation state would end up committed in the wrong branch. The history of
+  the change is still versioned, through the changeset (which lives in the branch).
+  `ideas: { track: true }` in `config.yaml` skips that `.gitignore` (e.g. to share ideas in a
+  team). Caveat for the guide: `git clean -x` deletes untracked ideas.
+- The id never changes; renaming the idea only changes `title`, not the folder.
+
+### 7.2 Lifecycle
+
+Only `branch`, `base_branch` and `changeset` are stored; the state is **derived**, so there is
+nothing to keep in sync by hand:
+
+| State | Condition |
+|---|---|
+| **draft** | no `changeset` |
+| **integrated** | the changeset is `done` in the current working tree and that is not the idea branch (the branch was merged, even with a squash), or the branch has commits after `base_commit` and is an ancestor of `base_branch` |
+| **implementing** | `changeset` set, not integrated, and `branch` exists (or no branch: "Promote to proposal"); also `done` on the idea branch itself (implemented, waiting to be merged) |
+| **abandoned** | `branch` set but deleted without being merged, or the changeset is `rejected` |
+
+- While an idea is implementing, its fork is read-only (the note stays editable).
+  "Back to draft" (on an abandoned idea) clears `branch` and `changeset`.
+
+### 7.3 UI
+
+**Left sidebar.** A "💡 Ideas" chip at the top left, next to Excalidraw's ☰ menu, symmetric to
+"Proposals" at the top right (badge: number of ideas being implemented). The panel starts below
+the top bar, so the ☰ menu stays reachable. The right side is unchanged: the ideas panel and the
+component panel can be open at the same time (note on the left, details on the right, diagram in
+the middle).
+
+- **List**: "New idea" button; ideas grouped as *Drafts*, *Implementing*, *History*
+  (integrated / abandoned, collapsed); ideas derived from another one are nested under it.
+- **Open idea** ("← All ideas"): editable title, markdown note with edit / preview toggle
+  (autosaved with a debounce), state with links to the branch and the changeset, and the actions:
+  - **Fork current architecture** (if it has no fork) / **Open on canvas**
+  - **Update from main** (only when main changed since the fork, §7.5)
+  - **Duplicate** — copies note and fork, sets `derived_from`, state back to draft
+  - **Promote to proposal** — creates a `draft` changeset from the idea on the current branch,
+    without a branch and without the agent
+  - **Copy agent prompt** — `Implement the pviz idea idea-0003 (Split the reward computation).`
+  - **Delete**
+- The panel can be collapsed to a narrow strip (idea title + button to reopen it).
+- **Excalidraw's properties island** (colors, stroke, font: on the left when an element is
+  selected or a drawing tool is active) is shifted right by the width of the panel while the
+  panel is open (a `pviz-ideas-open` class on the root), so both stay visible while drawing.
+
+**Fork mode.** "Open on canvas" shows the fork instead of the main architecture:
+
+- A banner at the top: *"Editing idea: Split the reward computation — changes don't touch the
+  main architecture · Back to main"*.
+- The fork is drawn with the diff overlay of §4 for the **user's changes** (`base.yaml` → fork):
+  green added, orange modified, faded red removed. The open changesets of main are not shown.
+- Positions and collapsed groups come from the idea's `layout.json`; free drawings go to the
+  idea's `sketches.excalidraw`.
+- **Editing**, in steps:
+  1. *v1*: in fork mode the component and group panels on the right become editable (label,
+     kind, group, description, files, delete; add / remove edges; add / rename / delete groups).
+     Boxes and arrows drawn on the canvas are converted right away with the same logic as the
+     canvas proposals (`draftFromSelection`) and applied to the fork; the drawing is consumed.
+     The idea panel also has a **YAML** tab to edit the fork directly (validated before saving,
+     errors shown inline).
+  2. *v2*: direct editing on the canvas (rename with a double click, delete a box or an edge).
+- Component ids are not editable (new components get a slug id, as on the canvas): renaming
+  means changing the label.
+
+### 7.4 Agent
+
+New MCP tools (§5.1):
+
+- `list_ideas()` — id, title, state, whether it has a fork.
+- `get_idea(id)` — note, state, and, if it has a fork, the **operations** (`diff(base, fork)`)
+  and the **conflicts** with main (§7.5).
+- `implement_idea(id)`:
+  1. refuses if the working tree has uncommitted changes (`git status --porcelain`; the ideas
+     are ignored by git, so they do not count), if there are conflicts with main, or if the idea
+     is already implementing;
+  2. creates the branch `idea/<slug>` from the current branch and switches to it (pviz runs git
+     itself, so the behavior does not depend on the agent); refuses if the branch already exists;
+  3. creates a `draft` changeset with `origin: idea`, `idea: <id>`, the idea's title, the note
+     and the operations (none if the idea has no fork: the agent derives them from the note);
+  4. writes `branch`, `base_branch` and `changeset` into `note.md`;
+  5. returns branch, changeset, note and operations, with the instructions: refine the
+     changeset (ids, kinds, **files**), submit it (`update_changeset` → `pending`, then the
+     usual approval), implement, `complete_changeset`, commit on the branch; do not merge into
+     `base_branch` unless the user asks.
+- The pviz section of `AGENTS.md` adds: "when the user asks to implement an idea, call
+  `implement_idea`".
+
+Since the agent works in the same working tree, the UI follows the implementation live without
+changes: the watcher sees `architecture.yaml` and the changeset change, the touched boxes glow.
+The UI shows the current branch in the header and highlights the idea it belongs to.
+
+**Diff → operations.** Components by `id`: added → `add_component`, removed →
+`remove_component`, changed → `modify_component` with only the changed fields. Edges by
+`(from, to)`: added / removed; a changed label = remove + add. Groups by `id`: added / removed;
+a renamed group uses the `modify_group` operation (`{ id, set: { label } }`). In
+`modify_component` and `modify_group` an empty string removes an optional field (e.g. a
+component taken out of its group: `set: { group: "" }`).
+
+### 7.5 When main changes
+
+`base.yaml` is the main architecture as it was when the fork was made. If
+`architecture.yaml` changes afterwards, the idea is **behind**: the banner and the panel say
+*"Main changed since the fork (N changes) · Update from main"*.
+
+- The operations are always `diff(base, fork)` applied to the *current* main, never
+  `diff(main, fork)` (which would revert whatever main changed in the meantime).
+- **Update from main** is a three-way merge per element (component, edge, group): changed only
+  in main → taken; changed only in the fork → kept; changed in both, differently → **conflict**:
+  the fork's version is kept and the element is listed in the panel to be checked ("Keep mine" /
+  "Take main's"). At the end `base.yaml` = current main.
+- `get_idea` reports the conflicts and `implement_idea` refuses until they are resolved.
+
+### 7.6 Relationship with canvas proposals
+
+Both stay: proposals from the canvas are the quick path for a small change on the main
+architecture; ideas are for exploring. They share the drawing → operations conversion
+(`CanvasProposal.tsx`), and "Promote to proposal" turns an idea into the same kind of `draft`
+changeset. Whether canvas proposals are still needed will be re-evaluated after using ideas.
+
+## 8. Phases
 
 | Phase | Content |
 |---|---|
@@ -307,10 +483,11 @@ Runs are linked to components through `runs:` (glob on the W&B name/group/tag) o
 | ✅ **1 — Viewer** | `pviz serve`, watcher + WebSocket, Excalidraw + ELK rendering, `layout.json`, sidebar with files and "open in editor", homepage |
 | ✅ **2 — Agent loop** | `pviz mcp`, changesets + visual diff, approval panel, `approval` modes, generation of instructions/MCP config/hooks |
 | ✅ **3 — Consistency and canvas** | orphan files, live activity, proposals from the canvas, symbols via tree-sitter |
-| **4 — Experiments** | W&B adapter (local + API), live charts, run comparison, `pviz-jsonl` |
-| **5 — Extras** | architecture timeline from git, CSV/TensorBoard adapters, Tauri packaging |
+| ✅ **4 — Ideas** | `.viz/ideas/`, left ideas panel with markdown notes, fork mode with diff and editable panels, YAML tab, update from main (3-way merge), `list_ideas`/`get_idea`/`implement_idea` with a branch per idea, promote to proposal. Later: direct editing on the canvas |
+| **5 — Experiments** | W&B adapter (local + API), live charts, run comparison, `pviz-jsonl` |
+| **6 — Extras** | architecture timeline from git, CSV/TensorBoard adapters, Tauri packaging |
 
-## 8. Decisions taken
+## 9. Decisions taken
 
 - MCP server implemented by hand (JSON-RPC 2.0 over stdio, protocols 2024-11-05 → 2025-06-18),
   with no external dependencies. Writes go through the files: the UI sees them via the watcher.
@@ -351,6 +528,17 @@ Runs are linked to components through `runs:` (glob on the W&B name/group/tag) o
   overview of 5–20 components; the layout reserves room for edge labels, picks the orientation
   that fits the window, and `ui.spacing` scales all distances.
 - **Language**: everything (UI, messages, agent prompts, docs) is in English.
+- **Ideas, implementation notes**: every edit of a fork (panels, drawings) is sent as
+  operations and applied by the server to the fork file, so concurrent edits never overwrite
+  each other; the YAML tab replaces the whole fork (validated first). The three-way merge works
+  per element and, for elements present on all sides, per field; edges are a set (no conflicts),
+  dangling edges are dropped. `.git/HEAD` is watched so the UI follows branch switches.
+- **Ideas** (§7): the agent implements an idea in a branch of the **same working tree**
+  (one pviz instance per folder: the UI follows the work live), refusing a dirty tree; a git
+  worktree may become an option (`ideas.worktree: true`) once the UI has a branch view.
+  `.viz/ideas/` is ignored by git so ideas do not change when switching branch; their state is
+  derived from branch and changeset. One fork per idea, alternatives via "Duplicate". The ideas
+  panel is on the **left**, so it can stay open next to the component panel on the right.
 
 - Name of the tool and the command: **`pviz`**.
 - **One instance per repo** (no central multi-project server).
@@ -363,7 +551,9 @@ Runs are linked to components through `runs:` (glob on the W&B name/group/tag) o
   **`wandb-local`** adapter (reads the downloaded runs); the **`wandb-api`** adapter comes
   later, to monitor runs still in progress on the cluster live.
 
-## 9. Open questions
+## 10. Open questions
 
 - How are results downloaded from the cluster (rsync of the `wandb/` folder, `wandb` CLI, CSV
   export from the website)? This determines the exact format the local adapter must read.
+- Ideas: is a "Compare with…" view between two forks (e.g. an idea and its duplicate) worth it?
+  Are canvas proposals still needed once ideas exist (§7.6)?

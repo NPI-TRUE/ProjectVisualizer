@@ -43,6 +43,9 @@ pub struct Changeset {
     /// Canvas proposals: the Excalidraw elements drawn by the user, as they were.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sketch: Option<serde_json::Value>,
+    /// Proposals created from an idea (`.viz/ideas/`): its id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idea: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -53,6 +56,8 @@ pub enum Origin {
     Chat,
     /// Drawn by the user on the canvas.
     Canvas,
+    /// Created from one of the user's ideas.
+    Idea,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -119,9 +124,32 @@ pub enum Operation {
     /// Removes the edges between `from` and `to`.
     RemoveEdge { edge: EdgeRef },
     AddGroup { group: Group },
+    /// Changes only the fields present in `set`.
+    ModifyGroup { id: String, set: GroupPatch },
+    /// Components of the group stay, without a group.
     RemoveGroup { id: String },
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+pub struct GroupPatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+impl GroupPatch {
+    fn apply(&self, g: &mut Group) {
+        if let Some(v) = &self.label {
+            g.label = non_empty(v);
+        }
+    }
+}
+
+/// In a patch, an empty string removes an optional field.
+fn non_empty(v: &str) -> Option<String> {
+    (!v.is_empty()).then(|| v.to_string())
+}
+
+/// Fields to change; an empty string removes an optional text field.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct ComponentPatch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -144,22 +172,22 @@ pub struct ComponentPatch {
 impl ComponentPatch {
     fn apply(&self, c: &mut Component) {
         if let Some(v) = &self.label {
-            c.label = Some(v.clone());
+            c.label = non_empty(v);
         }
         if let Some(v) = &self.kind {
-            c.kind = Some(v.clone());
+            c.kind = non_empty(v);
         }
         if let Some(v) = &self.group {
-            c.group = Some(v.clone());
+            c.group = non_empty(v);
         }
         if let Some(v) = &self.description {
-            c.description = Some(v.clone());
+            c.description = non_empty(v);
         }
         if let Some(v) = &self.files {
             c.files = v.clone();
         }
         if let Some(v) = &self.runs {
-            c.runs = Some(v.clone());
+            c.runs = non_empty(v);
         }
         if let Some(v) = &self.metrics {
             c.metrics = v.clone();
@@ -341,6 +369,10 @@ pub fn apply(arch: &Architecture, ops: &[Operation], origin: &str) -> Result<Arc
                     errors.push(format!("remove_group: group '{id}' does not exist"));
                 }
             }
+            Operation::ModifyGroup { id, set } => match a.groups.iter_mut().find(|g| &g.id == id) {
+                Some(g) => set.apply(g),
+                None => errors.push(format!("modify_group: group '{id}' does not exist")),
+            },
         }
     }
     if errors.is_empty() { Ok(a) } else { Err(errors) }
@@ -465,6 +497,15 @@ pub fn overlay(arch: &Architecture, changesets: &[Changeset]) -> (Overlay, Vec<(
                         problems.push((source.clone(), format!("group '{id}' does not exist")));
                     }
                 }
+                Operation::ModifyGroup { id, set } => match a.groups.iter_mut().find(|g| &g.id == id) {
+                    Some(g) => {
+                        set.apply(g);
+                        if !o.groups.get(id).is_some_and(|m| m.state == MarkState::Added) {
+                            o.groups.insert(id.clone(), mark(MarkState::Modified, vec!["label".into()]));
+                        }
+                    }
+                    None => problems.push((source.clone(), format!("group '{id}' does not exist"))),
+                },
             }
         }
     }
@@ -522,6 +563,7 @@ pub fn describe(op: &Operation) -> String {
         Operation::AddEdge { edge } => format!("+ edge {} → {}", edge.from, edge.to),
         Operation::RemoveEdge { edge } => format!("- edge {} → {}", edge.from, edge.to),
         Operation::AddGroup { group } => format!("+ group '{}'", group.id),
+        Operation::ModifyGroup { id, .. } => format!("~ group '{id}': label"),
         Operation::RemoveGroup { id } => format!("- group '{id}'"),
     }
 }
