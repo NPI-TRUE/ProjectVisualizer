@@ -123,6 +123,8 @@ agent launches `pviz mcp`.
 
 - **Diagram generated** from `architecture.yaml`, with automatic layout (ELK). It updates as
   soon as the file changes, even when the agent makes the change.
+- **Hand tool on start**: drag to pan, click a box (or a group header) to open it. Switch to the
+  selection tool (`V` or `1`) to move boxes and draw.
 - **Drag the boxes**: the position is saved in `layout.json` and kept. Edges touching a moved
   box are re-routed with right angles around the other boxes, avoiding the edges already drawn.
   *Menu → Reset automatic layout* to go back to the computed layout.

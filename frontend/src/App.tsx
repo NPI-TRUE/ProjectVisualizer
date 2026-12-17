@@ -165,6 +165,12 @@ export default function App() {
 
   useEffect(() => () => clearTimeout(glowTimerRef.current), []);
 
+  // Start with the hand tool: the diagram is mostly explored (pan, click a box for its
+  // details), drawing is the exception.
+  useEffect(() => {
+    excalidraw?.setActiveTool({ type: "hand" });
+  }, [excalidraw]);
+
   // Live connection to `pviz serve`.
   useEffect(() => {
     if (!excalidraw) return;

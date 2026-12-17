@@ -56,6 +56,11 @@ body,
 
 /* ---------- top right ---------- */
 
+/* Excalidraw's "Library" button: shape libraries are not used by pviz. */
+.excalidraw .default-sidebar-trigger {
+  display: none;
+}
+
 .pviz-project-chip {
   display: flex;
   align-items: center;
