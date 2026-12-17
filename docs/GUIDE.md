@@ -55,7 +55,7 @@ If an instance is already running for that repo, it opens that one instead of st
 |---|---|---|
 | `config.yaml` | user | name, approval mode, agents, styles per `kind`, editor, spacing |
 | `architecture.yaml` | agent / user | components, edges, groups, linked files |
-| `layout.json` | UI | positions of boxes moved by hand |
+| `layout.json` | UI | positions of boxes moved by hand, collapsed groups |
 | `sketches.excalidraw` | UI | free drawings on top of the diagram |
 | `changesets/` | agent / UI | change proposals (`cs-NNNN.yaml`) |
 | `schemas/` | pviz | JSON Schemas, used by editors for validation and autocompletion |
@@ -125,6 +125,12 @@ agent launches `pviz mcp`.
   soon as the file changes, even when the agent makes the change.
 - **Drag the boxes**: the position is saved in `layout.json` and kept.
   *Menu → Reset automatic layout* to go back to the computed layout.
+- **Collapse a group**: click the header of a group ("▾ Backend") to turn it into a single box
+  ("▸ Backend · 8 components"); edges to its members point to that box (internal ones are
+  hidden, parallel ones merged). Click the collapsed box for the list of its components and
+  **Expand group**. *Menu → Collapse / Expand all groups*. The state is saved in
+  `layout.json`; a collapsed box says when its components are in open proposals and glows
+  with their live activity.
 - **Spacing**: the layout leaves room for edge labels and picks the orientation (horizontal or
   vertical) that best fits the window. If the diagram is still too cramped, increase
   `ui.spacing` in `config.yaml` (default `1`, from `0.5` to `3`; e.g. `spacing: 1.5`).

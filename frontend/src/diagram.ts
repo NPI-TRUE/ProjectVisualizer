@@ -10,7 +10,7 @@ import ELK from "elkjs/lib/elk.bundled.js";
 import type { ElkNode } from "elkjs/lib/elk-api";
 
 import { edgeKey } from "./api";
-import type { Architecture, ChangesetStatus, Component, Config, Layout, Mark, Overlay, Shape } from "./api";
+import type { ChangesetStatus, Component, Config, Group, Layout, Mark, Overlay, Shape } from "./api";
 
 export const PREFIX = "pviz:";
 export const componentElementId = (id: string) => `pviz:c:${id}`;
@@ -18,6 +18,29 @@ const edgeElementId = (i: number) => `pviz:e:${i}`;
 const groupElementId = (id: string) => `pviz:g:${id}`;
 const groupLabelId = (id: string) => `pviz:gl:${id}`;
 const badgeId = (id: string) => `pviz:b:${id}`;
+const COLLAPSED_PREFIX = "pviz:cg:";
+const collapsedGroupElementId = (id: string) => `${COLLAPSED_PREFIX}${id}`;
+const EXPANDED_SIGN = "▾";
+const COLLAPSED_SIGN = "▸";
+const GROUP_KEY_PREFIX = "group:";
+/** Key of a collapsed group in `boxes` and in `layout.nodes`. */
+export const groupNodeKey = (id: string) => `${GROUP_KEY_PREFIX}${id}`;
+/** Id of the element drawn for a node key (component id or collapsed group key). */
+export const boxElementId = (key: string) =>
+  key.startsWith(GROUP_KEY_PREFIX) ? collapsedGroupElementId(key.slice(GROUP_KEY_PREFIX.length)) : componentElementId(key);
+/** Group id of a collapsed group box (or of its label), otherwise null. */
+export function collapsedGroupIdOf(el: { id: string; containerId?: string | null }): string | null {
+  for (const id of [el.id, el.containerId]) {
+    if (id?.startsWith(COLLAPSED_PREFIX)) return id.slice(COLLAPSED_PREFIX.length);
+  }
+  return null;
+}
+/** Element that shows a group: its frame when expanded, its box when collapsed. */
+export const groupShapeId = (id: string, collapsed: boolean) =>
+  collapsed ? collapsedGroupElementId(id) : `pviz:g:${id}`;
+/** Group id of the header label of an expanded group, otherwise null. */
+export const groupHeaderIdOf = (el: { id: string }) =>
+  el.id.startsWith("pviz:gl:") ? el.id.slice("pviz:gl:".length) : null;
 const ACTIVITY_PREFIX = "pviz:a:";
 const activityId = (id: string) => `${ACTIVITY_PREFIX}${id}`;
 export const isActivityElement = (el: { id: string }) => el.id.startsWith(ACTIVITY_PREFIX);
@@ -120,8 +143,10 @@ export interface Box {
 
 export interface DiagramResult {
   elements: ExcalidrawElement[];
-  /** Position of every component box, keyed by component id. */
+  /** Position of every box, keyed by component id or collapsed group key. */
   boxes: Record<string, Box>;
+  /** Components hidden in a collapsed group → key of the group's box. */
+  hidden: Record<string, string>;
 }
 
 const elk = new ELK();
@@ -154,34 +179,48 @@ function labelSize(text: string) {
   return { width: Math.ceil(longest * EDGE_LABEL_FONT * 0.6) + 12, height: lines.length * 22 + 6 };
 }
 
+/** A node of the automatic layout: a visible component or a collapsed group. */
+interface LayoutNode {
+  id: string;
+  group?: string;
+}
+
+interface LayoutEdge {
+  from: string;
+  to: string;
+  label?: string;
+}
+
 async function autoLayout(
-  arch: Architecture,
+  nodes: LayoutNode[],
+  groups: Group[],
+  edges: LayoutEdge[],
   sizes: Record<string, { width: number; height: number }>,
   factor: number,
 ) {
-  const labels = arch.edges.filter((e) => e.label).map((e) => labelSize(e.label!));
+  const labels = edges.filter((e) => e.label).map((e) => labelSize(e.label!));
   const maxLabel = {
     width: Math.max(0, ...labels.map((l) => l.width)),
     height: Math.max(0, ...labels.map((l) => l.height)),
   };
-  const ids = new Set(arch.components.map((c) => c.id));
-  const groupIds = new Set(arch.groups.map((g) => g.id));
+  const ids = new Set(nodes.map((n) => n.id));
+  const groupIds = new Set(groups.map((g) => g.id));
 
   // Built from scratch for each direction: ELK mutates its input.
   const buildGraph = (direction: "RIGHT" | "DOWN"): ElkNode => {
     const SPACING = spacing(factor, direction, maxLabel);
     const groupChildren: Record<string, ElkNode[]> = {};
     const topLevel: ElkNode[] = [];
-    for (const c of arch.components) {
-      const node: ElkNode = { id: c.id, ...sizes[c.id] };
-      if (c.group && groupIds.has(c.group)) (groupChildren[c.group] ??= []).push(node);
+    for (const n of nodes) {
+      const node: ElkNode = { id: n.id, ...sizes[n.id] };
+      if (n.group && groupIds.has(n.group)) (groupChildren[n.group] ??= []).push(node);
       else topLevel.push(node);
     }
-    for (const g of arch.groups) {
+    for (const g of groups) {
       const children = groupChildren[g.id];
       if (!children?.length) continue;
       topLevel.push({
-        id: `group:${g.id}`,
+        id: `container:${g.id}`,
         children,
         layoutOptions: {
           ...SPACING,
@@ -202,7 +241,7 @@ async function autoLayout(
         "elk.json.edgeCoords": "ROOT",
       },
       children: topLevel,
-      edges: arch.edges.flatMap((e, i) =>
+      edges: edges.flatMap((e, i) =>
         ids.has(e.from) && ids.has(e.to) && e.from !== e.to
           ? [{ id: `e${i}`, sources: [e.from], targets: [e.to] }]
           : [],
@@ -266,25 +305,78 @@ function distanceToLine(p: Point, a: Point, b: Point) {
   return Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / len;
 }
 
+/** Edge as drawn: endpoints are node keys; edges into a collapsed group are merged. */
+interface DisplayEdge extends LayoutEdge {
+  /** Index of the first architecture edge it represents (stable element id). */
+  index: number;
+  mark?: Mark;
+  /** Original endpoints, for the element's customData. */
+  ends: { from: string; to: string };
+}
+
+const groupLabel = (g: Group) => g.label ?? g.id;
+
+function collapsedSize(label: string) {
+  const width = Math.min(360, Math.max(190, (label.length + 2) * 11 + 56));
+  return { width, height: NODE_HEIGHT + 24 };
+}
+
 export async function buildDiagram(view: Overlay, layout: Layout, config: Config | null): Promise<DiagramResult> {
   const arch = view.architecture;
   const styles: Record<string, ReturnType<typeof styleFor>> = {};
   const sizes: Record<string, { width: number; height: number }> = {};
   const seen = new Set<string>();
   const components = arch.components.filter((c) => !seen.has(c.id) && seen.add(c.id));
+  const ids = new Set(components.map((c) => c.id));
 
-  for (const c of components) {
+  // Collapsed groups (with at least one member) replace their members with one box.
+  const collapsedIds = new Set(layout.collapsed ?? []);
+  const collapsed = arch.groups
+    .filter((g) => collapsedIds.has(g.id))
+    .map((g) => ({ group: g, key: groupNodeKey(g.id), members: components.filter((c) => c.group === g.id) }))
+    .filter((g) => g.members.length > 0);
+  const hidden: Record<string, string> = {};
+  for (const g of collapsed) for (const m of g.members) hidden[m.id] = g.key;
+  const visible = components.filter((c) => !hidden[c.id]);
+
+  for (const c of visible) {
     styles[c.id] = styleFor(c.kind, config);
     sizes[c.id] = nodeSize(c, styles[c.id].shape);
   }
+  for (const g of collapsed) sizes[g.key] = collapsedSize(groupLabel(g.group));
 
-  const auto = components.length
-    ? await autoLayout({ ...arch, components }, sizes, Math.min(3, Math.max(0.5, config?.ui?.spacing ?? 1)))
+  // Edges between nodes: redirected to collapsed groups, internal ones dropped, parallel
+  // ones merged (keeping the label only if they all agree).
+  const edges: DisplayEdge[] = [];
+  const byEnds = new Map<string, DisplayEdge>();
+  arch.edges.forEach((e, i) => {
+    if (!ids.has(e.from) || !ids.has(e.to)) return;
+    const from = hidden[e.from] ?? e.from;
+    const to = hidden[e.to] ?? e.to;
+    if (from === to) return;
+    const mark = view.edges[edgeKey(e.from, e.to)];
+    const existing = byEnds.get(`${from}->${to}`);
+    if (existing) {
+      if (existing.label !== e.label) existing.label = undefined;
+      existing.mark ??= mark;
+      return;
+    }
+    const d: DisplayEdge = { from, to, label: e.label, index: i, mark, ends: { from: e.from, to: e.to } };
+    byEnds.set(`${from}->${to}`, d);
+    edges.push(d);
+  });
+
+  const nodes: LayoutNode[] = [
+    ...visible.map((c) => ({ id: c.id, group: c.group })),
+    ...collapsed.map((g) => ({ id: g.key })),
+  ];
+  const auto = nodes.length
+    ? await autoLayout(nodes, arch.groups, edges, sizes, Math.min(3, Math.max(0.5, config?.ui?.spacing ?? 1)))
     : { positions: {}, routes: {} };
   const boxes: Record<string, Box> = {};
-  for (const c of components) {
-    const pos = layout.nodes[c.id] ?? auto.positions[c.id] ?? { x: 0, y: 0 };
-    boxes[c.id] = { x: pos.x, y: pos.y, ...sizes[c.id], shape: styles[c.id].shape };
+  for (const n of nodes) {
+    const pos = layout.nodes[n.id] ?? auto.positions[n.id] ?? { x: 0, y: 0 };
+    boxes[n.id] = { x: pos.x, y: pos.y, ...sizes[n.id], shape: styles[n.id]?.shape ?? "rectangle" };
   }
 
   const skeletons: ExcalidrawElementSkeleton[] = [];
@@ -292,7 +384,7 @@ export async function buildDiagram(view: Overlay, layout: Layout, config: Config
   // Groups: computed from the final positions of their members, so they follow
   // boxes moved by hand. Locked: they are not meant to be edited directly.
   for (const g of arch.groups) {
-    const members = components.filter((c) => c.group === g.id).map((c) => boxes[c.id]);
+    const members = visible.filter((c) => c.group === g.id).map((c) => boxes[c.id]);
     if (!members.length) continue;
     const gm = markStroke(view.groups[g.id]);
     const x = Math.min(...members.map((b) => b.x)) - GROUP_PAD.left;
@@ -321,7 +413,8 @@ export async function buildDiagram(view: Overlay, layout: Layout, config: Config
         id: groupLabelId(g.id),
         x: x + 14,
         y: y + 12,
-        text: g.label ?? g.id,
+        // Clicking the header collapses the group (see App).
+        text: `${EXPANDED_SIGN} ${groupLabel(g)}`,
         fontSize: 18,
         strokeColor: gm.strokeColor ?? "#495057",
         opacity: gm.opacity,
@@ -331,7 +424,49 @@ export async function buildDiagram(view: Overlay, layout: Layout, config: Config
     );
   }
 
-  for (const c of components) {
+  for (const g of collapsed) {
+    const b = boxes[g.key];
+    const gm = markStroke(view.groups[g.group.id]);
+    const n = g.members.length;
+    skeletons.push({
+      type: "rectangle",
+      id: collapsedGroupElementId(g.group.id),
+      x: b.x,
+      y: b.y,
+      width: b.width,
+      height: b.height,
+      backgroundColor: "#f1f3f5",
+      fillStyle: "solid",
+      strokeColor: "#495057",
+      strokeWidth: 2,
+      roughness: 1,
+      roundness: { type: 3 },
+      ...gm,
+      strokeStyle: "dashed",
+      label: {
+        text: `${COLLAPSED_SIGN} ${groupLabel(g.group)}\n${n} ${n === 1 ? "component" : "components"}`,
+        fontSize: 20,
+      },
+      customData: { pviz: { type: "collapsed-group", id: g.group.id } },
+    });
+    // Open proposals touching hidden members: say so on the collapsed box.
+    const changed = g.members.filter((m) => view.components[m.id]).length;
+    if (changed) {
+      skeletons.push({
+        type: "text",
+        id: badgeId(g.key),
+        x: b.x,
+        y: b.y - 22,
+        text: `~ ${changed} ${changed === 1 ? "component" : "components"} in open proposals`,
+        fontSize: 13,
+        strokeColor: MARK_STYLE.modified.color,
+        locked: true,
+        customData: { pviz: { type: "badge", id: g.key } },
+      });
+    }
+  }
+
+  for (const c of visible) {
     const b = boxes[c.id];
     const { color, shape } = styles[c.id];
     const mark = view.components[c.id];
@@ -367,13 +502,12 @@ export async function buildDiagram(view: Overlay, layout: Layout, config: Config
     }
   }
 
-  arch.edges.forEach((e, i) => {
+  edges.forEach((e, k) => {
     const from = boxes[e.from];
     const to = boxes[e.to];
-    if (!from || !to || e.from === e.to) return;
+    if (!from || !to) return;
     // ELK's route avoids the boxes, but is only valid if neither end was moved by hand.
-    const route =
-      !layout.nodes[e.from] && !layout.nodes[e.to] ? auto.routes[i] : undefined;
+    const route = !layout.nodes[e.from] && !layout.nodes[e.to] ? auto.routes[k] : undefined;
     const start = route?.[0] ?? { x: from.x + from.width, y: from.y + from.height / 2 };
     const points = route
       ? route.map((p) => [p.x - start.x, p.y - start.y] as [number, number])
@@ -384,9 +518,10 @@ export async function buildDiagram(view: Overlay, layout: Layout, config: Config
     if (e.label && points.length > 2) centerLabelOnLongestSegment(points);
     const xs = points.map((p) => p[0]);
     const ys = points.map((p) => p[1]);
+    const stroke = markStroke(e.mark);
     skeletons.push({
       type: "arrow",
-      id: edgeElementId(i),
+      id: edgeElementId(e.index),
       x: start.x,
       y: start.y,
       points: points as never,
@@ -396,18 +531,16 @@ export async function buildDiagram(view: Overlay, layout: Layout, config: Config
       roughness: 1,
       // Sharp corners: a curved spline through orthogonal bends swings far off the route.
       roundness: null,
-      ...markStroke(view.edges[edgeKey(e.from, e.to)]),
-      start: { id: componentElementId(e.from) },
-      end: { id: componentElementId(e.to) },
-      label: e.label
-        ? { text: e.label, fontSize: EDGE_LABEL_FONT, strokeColor: markStroke(view.edges[edgeKey(e.from, e.to)]).strokeColor }
-        : undefined,
-      customData: { pviz: { type: "edge", from: e.from, to: e.to } },
+      ...stroke,
+      start: { id: boxElementId(e.from) },
+      end: { id: boxElementId(e.to) },
+      label: e.label ? { text: e.label, fontSize: EDGE_LABEL_FONT, strokeColor: stroke.strokeColor } : undefined,
+      customData: { pviz: { type: "edge", ...e.ends } },
     });
   });
 
   const elements = convertToExcalidrawElements(skeletons, { regenerateIds: false });
-  return { elements: elements as ExcalidrawElement[], boxes };
+  return { elements: elements as ExcalidrawElement[], boxes, hidden };
 }
 
 const GLOW_PAD = 10;

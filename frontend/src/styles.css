@@ -824,3 +824,20 @@ body,
   color: #2f9e44;
   box-shadow: 0 0 0 2px #2f9e44, var(--pviz-shadow);
 }
+
+/* ---------- collapsible groups ---------- */
+
+.pviz-tag.pviz-tag-button {
+  border: none;
+  font-family: inherit;
+  font-size: 0.75rem;
+  line-height: inherit;
+  cursor: pointer;
+}
+.pviz-tag-button:hover {
+  color: var(--pviz-accent);
+}
+.pviz-expand {
+  display: inline-block;
+  margin-top: 12px;
+}

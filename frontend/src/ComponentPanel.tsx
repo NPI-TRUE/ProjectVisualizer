@@ -1,4 +1,4 @@
-import type { Activity, Component, ResolvedFile, Snapshot } from "./api";
+import type { Activity, Component, Group, ResolvedFile, Snapshot } from "./api";
 import { MARK_STYLE, STATUS_LABEL } from "./diagram";
 import type { PreviewTarget } from "./FilePreview";
 
@@ -12,6 +12,7 @@ interface Props {
   onPreview: (target: PreviewTarget) => void;
   onOpen: (path: string, line?: number) => void;
   onShowProposals: () => void;
+  onCollapseGroup: (groupId: string) => void;
 }
 
 const MAX_ACTIVITY = 10;
@@ -27,6 +28,7 @@ export function ComponentPanel({
   onPreview,
   onOpen,
   onShowProposals,
+  onCollapseGroup,
 }: Props) {
   const arch = project.view.architecture;
   const mark = project.view.components[component.id];
@@ -45,7 +47,15 @@ export function ComponentPanel({
           <div className="pviz-meta">
             <code>{component.id}</code>
             {component.kind && <span className="pviz-tag">{component.kind}</span>}
-            {group && <span className="pviz-tag muted">{group.label ?? group.id}</span>}
+            {group && (
+              <button
+                className="pviz-tag muted pviz-tag-button"
+                onClick={() => onCollapseGroup(group.id)}
+                title="Collapse this group into a single box"
+              >
+                {group.label ?? group.id} ▴
+              </button>
+            )}
           </div>
         </div>
         <button className="pviz-icon-button" onClick={onClose} aria-label="Close">
@@ -211,4 +221,80 @@ function formatTime(iso: string) {
   return d.toLocaleString("en-GB", sameDay
     ? { hour: "2-digit", minute: "2-digit", second: "2-digit" }
     : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+interface GroupPanelProps {
+  group: Group;
+  project: Snapshot;
+  /** All recent activity (filtered here by member). */
+  activity: Activity[];
+  onClose: () => void;
+  onSelectComponent: (id: string) => void;
+  onExpand: () => void;
+}
+
+/** Right sidebar of a collapsed group: its members, open proposals and recent activity. */
+export function GroupPanel({ group, project, activity, onClose, onSelectComponent, onExpand }: GroupPanelProps) {
+  const arch = project.view.architecture;
+  const members = arch.components.filter((c) => c.group === group.id);
+  const ids = new Set(members.map((c) => c.id));
+  const recent = activity.filter((a) => a.components.some((c) => ids.has(c)));
+
+  return (
+    <aside className="pviz-panel">
+      <header>
+        <div>
+          <h2>{group.label ?? group.id}</h2>
+          <div className="pviz-meta">
+            <code>{group.id}</code>
+            <span className="pviz-tag muted">collapsed group</span>
+          </div>
+        </div>
+        <button className="pviz-icon-button" onClick={onClose} aria-label="Close">
+          ×
+        </button>
+      </header>
+
+      <button className="pviz-button primary pviz-expand" onClick={onExpand}>
+        ▾ Expand group
+      </button>
+
+      <section>
+        <h3>Components ({members.length})</h3>
+        <ul className="pviz-links">
+          {members.map((c) => {
+            const mark = project.view.components[c.id];
+            return (
+              <li key={c.id}>
+                <button onClick={() => onSelectComponent(c.id)} title={c.description}>
+                  {c.label ?? c.id}
+                </button>
+                {c.kind && <span className="pviz-edge-label">{c.kind}</span>}
+                {mark && (
+                  <span className="pviz-edge-label" style={{ color: MARK_STYLE[mark.state].color }}>
+                    {MARK_STYLE[mark.state].symbol} {mark.changeset}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      {recent.length > 0 && (
+        <section>
+          <h3>Recent activity</h3>
+          <ul className="pviz-activity">
+            {recent.slice(0, MAX_ACTIVITY).map((a, i) => (
+              <li key={i} title={`${a.kind} at ${new Date(a.at).toLocaleString()}`}>
+                <span className={`pviz-activity-kind ${a.kind}`}>{ACTIVITY_SIGN[a.kind]}</span>
+                <span className="pviz-link">{a.path}</span>
+                <time>{formatTime(a.at)}</time>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </aside>
+  );
 }

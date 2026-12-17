@@ -46,7 +46,10 @@ export interface Config {
 }
 
 export interface Layout {
+  /** Keyed by component id, or `group:<id>` for a collapsed group. */
   nodes: Record<string, { x: number; y: number }>;
+  /** Ids of the groups collapsed into a single box. */
+  collapsed?: string[];
 }
 
 export interface ResolvedFile {

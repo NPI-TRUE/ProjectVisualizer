@@ -5,11 +5,19 @@
   "type": "object",
   "properties": {
     "nodes": {
+      "description": "Keyed by component id, or `group:<id>` for a collapsed group.",
       "type": "object",
       "additionalProperties": {
         "$ref": "#/$defs/NodePosition"
       },
       "default": {}
+    },
+    "collapsed": {
+      "description": "Ids of the groups collapsed into a single box.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     }
   },
   "$defs": {

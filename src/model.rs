@@ -206,8 +206,12 @@ pub struct Group {
 /// Manual positions of nodes moved by the user (`.viz/layout.json`). Managed by the UI.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Layout {
+    /// Keyed by component id, or `group:<id>` for a collapsed group.
     #[serde(default)]
     pub nodes: BTreeMap<String, NodePosition>,
+    /// Ids of the groups collapsed into a single box.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub collapsed: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

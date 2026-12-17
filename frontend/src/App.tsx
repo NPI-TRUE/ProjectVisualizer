@@ -20,14 +20,18 @@ import "@excalidraw/excalidraw/index.css";
 import { api, connect, type Activity, type ChangedPart, type Layout, type Snapshot } from "./api";
 import {
   activityElements,
+  boxElementId,
   buildDiagram,
+  collapsedGroupIdOf,
   componentElementId,
   componentIdOf,
+  groupHeaderIdOf,
+  groupShapeId,
   isActivityElement,
   isGenerated,
   type Box,
 } from "./diagram";
-import { ComponentPanel } from "./ComponentPanel";
+import { ComponentPanel, GroupPanel } from "./ComponentPanel";
 import { ProposalsPanel } from "./ProposalsPanel";
 import { FilePreview, type PreviewTarget } from "./FilePreview";
 import { CanvasProposalDialog, draftFromSelection, type CanvasDraft } from "./CanvasProposal";
@@ -46,6 +50,7 @@ export default function App() {
   const [project, setProject] = useState<Snapshot | null>(null);
   const [connected, setConnected] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
   const [showProposals, setShowProposals] = useState(false);
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const [activity, setActivity] = useState<Activity[]>([]);
@@ -59,14 +64,17 @@ export default function App() {
   const layoutRef = useRef<Layout>({ nodes: {} });
   // State of the last render, used to detect what the user changed on the canvas.
   const boxesRef = useRef<Record<string, Box>>({});
+  // Components hidden in a collapsed group → key of the group's box.
+  const hiddenRef = useRef<Record<string, string>>({});
   const generatedIdsRef = useRef<Set<string>>(new Set());
   const generatedTextsRef = useRef<Map<string, string>>(new Map());
   const lastSketchesRef = useRef("");
   const renderSeqRef = useRef(0);
   const fittedRef = useRef(false);
   const persistTimerRef = useRef<ReturnType<typeof setTimeout>>();
-  const handDownRef = useRef<{ x: number; y: number } | null>(null);
+  const clickDownRef = useRef<{ x: number; y: number; hand: boolean; header: string | null } | null>(null);
   const selectedRef = useRef<string | null>(null);
+  const selectedGroupRef = useRef<string | null>(null);
   const seenPendingRef = useRef<Set<string>>(new Set());
   // Live activity: component id → time (ms) until which its box glows.
   const activeRef = useRef<Map<string, number>>(new Map());
@@ -77,12 +85,15 @@ export default function App() {
     setTimeout(() => setToast((t) => (t === msg ? null : t)), 4000);
   }, []);
 
+  /** Boxes to light up: active components, or the collapsed group hiding them. */
+  const glowKeys = () => new Set([...activeRef.current.keys()].map((id) => hiddenRef.current[id] ?? id));
+
   /** Rebuilds the generated diagram; sketches come from the server or from the current scene. */
   const render = useCallback(
     async (snap: Snapshot, sketchesFromServer: boolean) => {
       if (!excalidraw) return;
       const seq = ++renderSeqRef.current;
-      const { elements: generated, boxes } = await buildDiagram(snap.view, layoutRef.current, snap.config);
+      const { elements: generated, boxes, hidden } = await buildDiagram(snap.view, layoutRef.current, snap.config);
       if (seq !== renderSeqRef.current) return; // a newer render started meanwhile
 
       let sketches: ExcalidrawElement[];
@@ -109,12 +120,13 @@ export default function App() {
       }
 
       boxesRef.current = boxes;
+      hiddenRef.current = hidden;
       generatedIdsRef.current = new Set(generated.map((e) => e.id));
       generatedTextsRef.current = new Map(
         generated.filter((e) => e.type === "text").map((e) => [e.id, (e as { originalText: string }).originalText]),
       );
 
-      const glow = activityElements(boxes, activeRef.current.keys());
+      const glow = activityElements(boxes, glowKeys());
       excalidraw.updateScene({
         elements: [...glow, ...generated, ...sketches],
         captureUpdate: CaptureUpdateAction.NEVER,
@@ -142,7 +154,7 @@ export default function App() {
     for (const [id, until] of activeRef.current) if (until <= now) activeRef.current.delete(id);
     const rest = excalidraw.getSceneElements().filter((e) => !isActivityElement(e));
     excalidraw.updateScene({
-      elements: [...activityElements(boxesRef.current, activeRef.current.keys()), ...rest],
+      elements: [...activityElements(boxesRef.current, glowKeys()), ...rest],
       captureUpdate: CaptureUpdateAction.NEVER,
     });
     if (activeRef.current.size) {
@@ -178,7 +190,9 @@ export default function App() {
         const pending = snap.changesets.filter((c) => c.status === "pending").map((c) => c.id);
         if (pending.some((id) => !seenPendingRef.current.has(id))) {
           selectedRef.current = null;
+          selectedGroupRef.current = null;
           setSelected(null);
+          setSelectedGroup(null);
           setShowProposals(true);
         }
         seenPendingRef.current = new Set(pending);
@@ -210,11 +224,11 @@ export default function App() {
       );
 
     let moved = false;
-    for (const [cid, box] of Object.entries(boxesRef.current)) {
-      const el = present.get(componentElementId(cid));
+    for (const [key, box] of Object.entries(boxesRef.current)) {
+      const el = present.get(boxElementId(key));
       if (!el) continue;
       if (Math.abs(el.x - box.x) > 0.5 || Math.abs(el.y - box.y) > 0.5) {
-        layoutRef.current.nodes[cid] = { x: Math.round(el.x), y: Math.round(el.y) };
+        layoutRef.current.nodes[key] = { x: Math.round(el.x), y: Math.round(el.y) };
         moved = true;
       }
     }
@@ -239,6 +253,24 @@ export default function App() {
     if (tampered || moved) void render(snap, false);
   }, [excalidraw, notify, render]);
 
+  /** Shows the details of a component (closing the other panels). */
+  const openComponent = useCallback((cid: string) => {
+    selectedRef.current = cid;
+    selectedGroupRef.current = null;
+    setSelected(cid);
+    setSelectedGroup(null);
+    setShowProposals(false);
+  }, []);
+
+  /** Shows the members of a collapsed group. */
+  const openGroup = useCallback((gid: string) => {
+    selectedGroupRef.current = gid;
+    selectedRef.current = null;
+    setSelectedGroup(gid);
+    setSelected(null);
+    setShowProposals(false);
+  }, []);
+
   const onChange = useCallback(
     (elements: readonly ExcalidrawElement[], appState: AppState) => {
       if (appState.theme !== theme) setTheme(appState.theme);
@@ -249,11 +281,9 @@ export default function App() {
       if (ids.length === 1) {
         const el = elements.find((e) => e.id === ids[0]);
         const cid = el ? componentIdOf(el) : null;
-        if (cid && cid !== selectedRef.current) {
-          selectedRef.current = cid;
-          setSelected(cid);
-          setShowProposals(false);
-        }
+        const gid = el ? collapsedGroupIdOf(el) : null;
+        if (cid && cid !== selectedRef.current) openComponent(cid);
+        if (gid && gid !== selectedGroupRef.current) openGroup(gid);
       }
 
       clearTimeout(persistTimerRef.current);
@@ -262,9 +292,52 @@ export default function App() {
     [persist, theme],
   );
 
+  /**
+   * Collapses or expands groups; the state is saved in layout.json. The view then frames
+   * the group (or the whole diagram when several groups change), unless `scroll` is false.
+   */
+  const setCollapsed = useCallback(
+    async (groups: string[], collapse: boolean, scroll = true) => {
+      const snap = projectRef.current;
+      if (!snap || !excalidraw) return;
+      // The selected box may be about to disappear: don't let it reopen its panel.
+      excalidraw.updateScene({ appState: { selectedElementIds: {} }, captureUpdate: CaptureUpdateAction.NEVER });
+      const current = new Set(layoutRef.current.collapsed ?? []);
+      for (const g of groups) {
+        if (collapse) current.add(g);
+        else current.delete(g);
+      }
+      layoutRef.current = { ...layoutRef.current, collapsed: [...current].sort() };
+      api.saveLayout(layoutRef.current).catch((e) => notify(`Could not save the layout: ${e.message}`));
+      // Panels of what just disappeared from the diagram.
+      if (collapse && selectedRef.current && groups.includes(snap.view.architecture.components.find((c) => c.id === selectedRef.current)?.group ?? "")) {
+        selectedRef.current = null;
+        setSelected(null);
+      }
+      if (!collapse && selectedGroupRef.current && groups.includes(selectedGroupRef.current)) {
+        selectedGroupRef.current = null;
+        setSelectedGroup(null);
+      }
+      await render(snap, false);
+      if (!scroll) return;
+      const target =
+        groups.length === 1
+          ? excalidraw.getSceneElements().find((e) => e.id === groupShapeId(groups[0], collapse))
+          : undefined;
+      excalidraw.scrollToContent(target, { fitToContent: !target || !collapse, animate: true });
+    },
+    [excalidraw, notify, render],
+  );
+
   const selectComponent = useCallback(
-    (cid: string) => {
+    async (cid: string) => {
       if (!excalidraw) return;
+      // Hidden in a collapsed group: expand it first.
+      const hiddenIn = hiddenRef.current[cid];
+      if (hiddenIn) {
+        const gid = projectRef.current?.view.architecture.components.find((c) => c.id === cid)?.group;
+        if (gid) await setCollapsed([gid], false, false);
+      }
       const el = excalidraw.getSceneElements().find((e) => e.id === componentElementId(cid));
       if (!el) return;
       excalidraw.updateScene({
@@ -273,51 +346,83 @@ export default function App() {
       });
       excalidraw.scrollToContent(el, { animate: true });
     },
+    [excalidraw, setCollapsed],
+  );
+
+  // Clicks without drag, with the selection or the hand tool: the header of a group
+  // collapses it. With the hand tool Excalidraw only pans: a click on a box still opens
+  // its details, without switching back to the selection tool.
+  /** Group whose header (the "▾ label" of an expanded group) is under the pointer. */
+  const headerAt = useCallback(
+    (e: React.PointerEvent) => {
+      if (!excalidraw) return null;
+      const { x, y } = viewportCoordsToSceneCoords(e, excalidraw.getAppState());
+      const PAD = 6;
+      const header = excalidraw
+        .getSceneElements()
+        .find(
+          (el) =>
+            groupHeaderIdOf(el) &&
+            x >= el.x - PAD &&
+            x <= el.x + el.width + PAD &&
+            y >= el.y - PAD &&
+            y <= el.y + el.height + PAD,
+        );
+      return header ? groupHeaderIdOf(header) : null;
+    },
     [excalidraw],
   );
 
-  // With the hand tool Excalidraw only pans: a click (no drag) on a box still
-  // opens its details, without switching back to the selection tool.
   const onPointerDownCapture = useCallback(
     (e: React.PointerEvent) => {
-      const isHand = excalidraw?.getAppState().activeTool.type === "hand";
-      handDownRef.current =
-        isHand && e.button === 0 && e.target instanceof HTMLCanvasElement
-          ? { x: e.clientX, y: e.clientY }
-          : null;
+      const tool = excalidraw?.getAppState().activeTool.type;
+      if ((tool !== "hand" && tool !== "selection") || e.button !== 0 || !(e.target instanceof HTMLCanvasElement)) {
+        clickDownRef.current = null;
+        return;
+      }
+      const header = headerAt(e);
+      // A click on a group header is ours: Excalidraw must not select what lies below.
+      if (header) e.stopPropagation();
+      clickDownRef.current = { x: e.clientX, y: e.clientY, hand: tool === "hand", header };
     },
-    [excalidraw],
+    [excalidraw, headerAt],
   );
 
   const onPointerUpCapture = useCallback(
     (e: React.PointerEvent) => {
-      const down = handDownRef.current;
-      handDownRef.current = null;
+      const down = clickDownRef.current;
+      clickDownRef.current = null;
       if (!down || !excalidraw || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
+      if (down.header) {
+        void setCollapsed([down.header], true);
+        return;
+      }
+      if (!down.hand) return;
       const { x, y } = viewportCoordsToSceneCoords(e, excalidraw.getAppState());
       const hit = excalidraw
         .getSceneElements()
-        .filter((el) => el.id.startsWith(componentElementId("")))
+        .filter((el) => componentIdOf(el) || collapsedGroupIdOf(el))
         .findLast((el) => x >= el.x && x <= el.x + el.width && y >= el.y && y <= el.y + el.height);
       const cid = hit && componentIdOf(hit);
-      if (cid) {
-        selectedRef.current = cid;
-        setSelected(cid);
-        setShowProposals(false);
-      }
+      const gid = hit && collapsedGroupIdOf(hit);
+      if (cid) openComponent(cid);
+      else if (gid) openGroup(gid);
     },
-    [excalidraw],
+    [excalidraw, openComponent, openGroup, setCollapsed],
   );
 
   const closePanel = useCallback(() => {
     selectedRef.current = null;
+    selectedGroupRef.current = null;
     setSelected(null);
+    setSelectedGroup(null);
   }, []);
 
   const resetLayout = useCallback(async () => {
     const snap = projectRef.current;
     if (!snap) return;
-    layoutRef.current = { nodes: {} };
+    // Positions only: collapsed groups stay collapsed.
+    layoutRef.current = { nodes: {}, collapsed: layoutRef.current.collapsed };
     await api.saveLayout(layoutRef.current);
     await render(snap, false);
     excalidraw?.scrollToContent(undefined, { fitToContent: true, animate: true });
@@ -356,7 +461,9 @@ export default function App() {
         });
         setDraft(null);
         selectedRef.current = null;
+        selectedGroupRef.current = null;
         setSelected(null);
+        setSelectedGroup(null);
         setShowProposals(true);
         notify(`${id} saved as a draft: ask your agent to “implement the proposals”.`);
       } catch (e) {
@@ -371,12 +478,16 @@ export default function App() {
   }, [notify]);
 
   const component = project?.view.architecture.components.find((c) => c.id === selected) ?? null;
+  const group = project?.view.architecture.groups.find((g) => g.id === selectedGroup) ?? null;
+  const groupIds = project?.view.architecture.groups.map((g) => g.id) ?? [];
   const pendingCount = project?.changesets.filter((c) => c.status === "pending" || c.status === "draft").length ?? 0;
   const openCount = project?.changesets.filter((c) => c.status === "approved" || c.status === "in_progress").length ?? 0;
 
   const toggleProposals = () => {
     selectedRef.current = null;
+    selectedGroupRef.current = null;
     setSelected(null);
+    setSelectedGroup(null);
     setShowProposals((v) => !v);
   };
 
@@ -445,6 +556,12 @@ export default function App() {
                 Open architecture.yaml
               </MainMenu.Item>
               <MainMenu.Item onSelect={resetLayout}>Reset automatic layout</MainMenu.Item>
+              {groupIds.length > 0 && (
+                <>
+                  <MainMenu.Item onSelect={() => setCollapsed(groupIds, true)}>Collapse all groups</MainMenu.Item>
+                  <MainMenu.Item onSelect={() => setCollapsed(groupIds, false)}>Expand all groups</MainMenu.Item>
+                </>
+              )}
               <MainMenu.Separator />
             </>
           )}
@@ -562,6 +679,18 @@ export default function App() {
           onSelectComponent={selectComponent}
           onPreview={setPreview}
           onOpen={openInEditor}
+          onCollapseGroup={(gid) => setCollapsed([gid], true)}
+        />
+      )}
+
+      {!showProposals && group && project && (
+        <GroupPanel
+          group={group}
+          project={project}
+          activity={activity}
+          onClose={closePanel}
+          onSelectComponent={selectComponent}
+          onExpand={() => setCollapsed([group.id], false)}
         />
       )}
 

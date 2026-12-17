@@ -340,6 +340,9 @@ Runs are linked to components through `runs:` (glob on the W&B name/group/tag) o
   (which knows Excalidraw bindings); the server validates them against the diagram as shown
   (including open proposals) and stores a `draft` changeset with the original elements in
   `sketch` (omitted from `get_changeset` for the agent).
+- **Collapsible groups**: a collapsed group (`collapsed` in `layout.json`, UI state like the
+  positions) is laid out as a single node; edges are redirected to it, internal ones dropped and
+  parallel ones merged. Selecting a hidden component (from a panel or a proposal) expands it.
 - **Readability**: agents are asked for short labels (details go in `description`) and an
   overview of 5–20 components; the layout reserves room for edge labels, picks the orientation
   that fits the window, and `ui.spacing` scales all distances.
