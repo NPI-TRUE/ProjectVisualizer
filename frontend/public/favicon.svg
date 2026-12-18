@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <style>
+    .s { stroke: #190064; }
+    .d { fill: #6965db; }
+    @media (prefers-color-scheme: dark) {
+      .s { stroke: #f1f0ff; }
+      .d { fill: #a8a5ff; }
+    }
+  </style>
+  <g transform="translate(-7.2 -7.2) scale(0.78)">
+    <path class="s" fill="none" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" d="M 49 25.5 H 63.5 Q 68.5 25.5 68.5 30.5 V 36.8" />
+    <path class="s" fill="none" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" d="M 63.8 32.6 L 68.5 37.3 L 73.2 32.6" />
+    <path class="s" fill="none" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" d="M 28 36 V 58.8" />
+    <path class="s" fill="none" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" d="M 23.3 54.6 L 28 59.3 L 32.7 54.6" />
+    <path class="s" fill="none" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" d="M 68.5 60 V 68.5 Q 68.5 73.5 63.5 73.5 H 44.2" />
+    <path class="s" fill="none" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" d="M 48.4 68.8 L 43.7 73.5 L 48.4 78.2" />
+    <rect class="s" x="15" y="15" width="34" height="21" rx="6" fill="#a5d8ff" stroke-width="3.4" stroke-linejoin="round" />
+    <rect class="s" x="51" y="40" width="35" height="20" rx="10" fill="#b2f2bb" stroke-width="3.4" stroke-linejoin="round" />
+    <rect class="s" x="15" y="62" width="26" height="23" rx="6" fill="#ffec99" stroke-width="3.4" stroke-linejoin="round" />
+    <circle class="d" cx="80" cy="21" r="5.4" />
+  </g>
+</svg>

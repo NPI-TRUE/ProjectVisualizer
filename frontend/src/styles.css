@@ -13,6 +13,8 @@ body,
   --pviz-border: #e4e4eb;
   --pviz-hover: #f1f0ff;
   --pviz-accent: #6965db;
+  --pviz-logo-ink: #190064;
+  --pviz-logo-bracket: #190064;
   --pviz-code-bg: #f8f9fa;
   --pviz-shadow: 0 0 0 1px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.08);
   --pviz-ui-font: Assistant, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -28,6 +30,8 @@ body,
   --pviz-border: #3a3a44;
   --pviz-hover: #2e2d39;
   --pviz-accent: #a8a5ff;
+  --pviz-logo-ink: #f1f0ff;
+  --pviz-logo-bracket: #a8a5ff;
   --pviz-code-bg: #1b1b1f;
   --pviz-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 4px 16px rgba(0, 0, 0, 0.4);
 }
@@ -44,14 +48,24 @@ body,
   display: flex;
   align-items: center;
   gap: 14px;
-  font-family: "Excalifont", "Virgil", cursive;
-  font-size: 3.2rem;
-  color: var(--color-logo-text, #190064);
-  letter-spacing: 0.02em;
+  font-family: var(--pviz-ui-font);
+  font-size: 3rem;
+  font-weight: 600;
+  color: var(--pviz-logo-ink);
+  letter-spacing: 0.01em;
 }
 
 .pviz-logo svg {
-  color: var(--color-logo-text, #190064);
+  color: var(--pviz-logo-ink);
+}
+
+.pviz-logo-brackets {
+  stroke: var(--pviz-logo-bracket);
+  stroke-opacity: 0.62;
+}
+
+.pviz-logo-dot {
+  fill: var(--pviz-accent);
 }
 
 /* ---------- top right ---------- */

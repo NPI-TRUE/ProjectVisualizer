@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 100" width="280" height="100" role="img" aria-label="pviz">
+  <!-- Dashed architectural group frame corners -->
+  <g>
+    <path fill="none" stroke="#a8a5ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.58" d="M 7 15 V 10 Q 7 7 10 7 H 15" />
+    <path fill="none" stroke="#a8a5ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.58" d="M 7 20.5 V 25" />
+    <path fill="none" stroke="#a8a5ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.58" d="M 20.5 7 H 25" />
+    <path fill="none" stroke="#a8a5ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.58" d="M 85 7 H 90 Q 93 7 93 10 V 15" />
+    <path fill="none" stroke="#a8a5ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.58" d="M 75 7 H 79.5" />
+    <path fill="none" stroke="#a8a5ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.58" d="M 93 20.5 V 25" />
+    <path fill="none" stroke="#a8a5ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.58" d="M 7 85 V 90 Q 7 93 10 93 H 15" />
+    <path fill="none" stroke="#a8a5ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.58" d="M 7 75 V 79.5" />
+    <path fill="none" stroke="#a8a5ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.58" d="M 20.5 93 H 25" />
+    <path fill="none" stroke="#a8a5ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.58" d="M 85 93 H 90 Q 93 93 93 90 V 85" />
+    <path fill="none" stroke="#a8a5ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.58" d="M 75 93 H 79.5" />
+    <path fill="none" stroke="#a8a5ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.58" d="M 93 75 V 79.5" />
+  </g>
+  <!-- Coherent orthogonal DAG arrows: blue -> green, blue -> yellow, green -> yellow -->
+  <g>
+    <path fill="none" stroke="#f1f0ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M 49 25.5 H 63.5 Q 68.5 25.5 68.5 30.5 V 37.4" />
+    <path fill="none" stroke="#f1f0ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M 64.8 33.9 L 68.5 37.9 L 72.2 33.9" />
+    <path fill="none" stroke="#f1f0ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M 28 36 V 59.4" />
+    <path fill="none" stroke="#f1f0ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M 24.3 55.9 L 28 59.9 L 31.7 55.9" />
+    <path fill="none" stroke="#f1f0ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M 68.5 60 V 68.5 Q 68.5 73.5 63.5 73.5 H 43.6" />
+    <path fill="none" stroke="#f1f0ff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M 47.1 69.8 L 43.1 73.5 L 47.1 77.2" />
+  </g>
+  <!-- Architecture nodes + live pulse dot -->
+  <rect x="15" y="15" width="34" height="21" rx="5" fill="#a5d8ff" stroke="#f1f0ff" stroke-width="2.6" stroke-linejoin="round" />
+  <rect x="51" y="40" width="35" height="20" rx="10" fill="#b2f2bb" stroke="#f1f0ff" stroke-width="2.6" stroke-linejoin="round" />
+  <rect x="15" y="62" width="26" height="23" rx="5" fill="#ffec99" stroke="#f1f0ff" stroke-width="2.6" stroke-linejoin="round" />
+  <circle cx="80" cy="21" r="4.4" fill="#a8a5ff" />
+  <!-- Wordmark (Assistant SemiBold outlines) -->
+  <g>
+    <path fill="#f1f0ff" d="M77 -199V489H160L168 435H171Q203 463 242.0 482.0Q281 501 322 501Q384 501 427.0 470.5Q470 440 492.5 384.0Q515 328 515 252Q515 169 485.5 110.0Q456 51 408.0 19.5Q360 -12 305 -12Q273 -12 240.0 2.5Q207 17 175 43L178 -40V-199ZM285 72Q321 72 349.5 93.0Q378 114 394.5 154.0Q411 194 411 251Q411 302 399.0 339.5Q387 377 361.5 397.0Q336 417 295 417Q267 417 238.5 402.5Q210 388 178 357V117Q208 93 235.5 82.5Q263 72 285 72Z" transform="translate(118.00 70.00) scale(0.08400 -0.08400)" />
+    <path fill="#f1f0ff" d="M185 0 12 489H115L199 225Q210 190 221.0 153.0Q232 116 242 79H246Q257 116 268.0 153.0Q279 190 289 225L373 489H471L302 0Z" transform="translate(166.54 70.00) scale(0.08400 -0.08400)" />
+    <path fill="#f1f0ff" d="M77 0V489H178V0ZM128 581Q102 581 84.0 598.5Q66 616 66 642Q66 669 84.0 685.5Q102 702 128 702Q156 702 173.0 685.5Q190 669 190 642Q190 616 173.0 598.5Q156 581 128 581Z" transform="translate(208.61 70.00) scale(0.08400 -0.08400)" />
+    <path fill="#f1f0ff" d="M33 0V54L275 408H60V489H402V435L160 81H410V0Z" transform="translate(231.53 70.00) scale(0.08400 -0.08400)" />
+  </g>
+</svg>

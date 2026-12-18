@@ -1,4 +1,10 @@
-# pviz
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/logo.svg" />
+    <img alt="pviz" src="docs/images/logo.svg" height="64" />
+  </picture>
+</p>
 
 Shows a project's architecture as an Excalidraw-style diagram, updated live while the agent
 (Claude Code, Codex, Antigravity) changes the code.
