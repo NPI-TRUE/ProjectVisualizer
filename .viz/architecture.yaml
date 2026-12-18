@@ -42,14 +42,14 @@ components:
   label: MCP server
   kind: service
   group: backend
-  description: pviz mcp — JSON-RPC over stdio for agents (propose, wait for approval, complete, check). Also pviz check.
+  description: pviz mcp — JSON-RPC over stdio for agents (propose, wait for approval, complete, check, create / refine / implement ideas, runs). Also pviz check.
   files:
   - src/mcp.rs
 - id: agents
   label: Agent integration
   kind: module
   group: backend
-  description: pviz init --agents — AGENTS.md/CLAUDE.md instructions, MCP config, Claude Code Stop and PostToolUse hooks.
+  description: pviz init --agents — AGENTS.md/CLAUDE.md instructions (changesets, ideas), MCP config, Claude Code Stop and PostToolUse hooks.
   files:
   - src/agents.rs
 - id: viz_files
@@ -214,9 +214,6 @@ edges:
 - from: server
   to: ideas
   label: edit
-- from: mcp
-  to: ideas
-  label: implement
 - from: canvas
   to: ideas_panel
 - from: ideas
@@ -232,6 +229,9 @@ edges:
   to: model
 - from: panels
   to: run_charts
+- from: mcp
+  to: ideas
+  label: create / implement
 groups:
 - id: backend
   label: Backend (Rust)

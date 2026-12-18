@@ -46,6 +46,9 @@ pub struct Meta {
     /// Idea this one was duplicated from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub derived_from: Option<String>,
+    /// Agent that wrote the idea (`create_idea`); absent when the user created it in the UI.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
     /// Branch where the idea is implemented (set by `implement_idea`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch: Option<String>,
@@ -279,6 +282,63 @@ pub fn update_note(idea: &mut Idea, title: Option<String>, note: Option<String>,
 
 pub fn delete(idea: &Idea) -> Result<()> {
     fs::remove_dir_all(&idea.dir).with_context(|| format!("cannot delete {}", idea.dir.display()))
+}
+
+/// An idea written by an agent: a note and, with `ops`, a fork of main with them applied.
+/// The operations are checked first, so an invalid request leaves nothing on disk.
+pub fn create_for_agent(
+    root: &Path,
+    title: &str,
+    note: &str,
+    ops: &[Operation],
+    author: &str,
+    track: bool,
+    w: Writer,
+) -> Result<Idea> {
+    if !ops.is_empty() {
+        let main = changeset::load_architecture(root)?;
+        changeset::apply(&main, ops, "check").map_err(|e| anyhow!("invalid operations: {}", e.join("; ")))?;
+    }
+    let mut idea = create(root, title, track, w)?;
+    idea.meta.author = Some(author.to_string());
+    idea.note = note.to_string();
+    let done = save_note(&idea, w).and_then(|_| {
+        if !ops.is_empty() {
+            fork(root, &idea, w)?;
+            apply_to_fork(&idea, ops, w)?;
+        }
+        Ok(())
+    });
+    if let Err(e) = done {
+        let _ = delete(&idea);
+        return Err(e);
+    }
+    Ok(idea)
+}
+
+/// An agent refines an idea: title and note are replaced when given, operations are applied
+/// on top of the fork (made first if the idea has none). The caller checks the idea is not
+/// locked.
+pub fn refine(
+    root: &Path,
+    idea: &mut Idea,
+    title: Option<String>,
+    note: Option<String>,
+    ops: &[Operation],
+    w: Writer,
+) -> Result<()> {
+    if !ops.is_empty() {
+        let current = if idea.has_fork() { read_fork(idea)? } else { changeset::load_architecture(root)? };
+        changeset::apply(&current, ops, "check").map_err(|e| anyhow!("invalid operations: {}", e.join("; ")))?;
+        if !idea.has_fork() {
+            fork(root, idea, w)?;
+        }
+        apply_to_fork(idea, ops, w)?;
+    }
+    if title.is_some() || note.is_some() || !ops.is_empty() {
+        update_note(idea, title, note, w)?;
+    }
+    Ok(())
 }
 
 /// Copies note and fork into a new idea (`derived_from`), back to draft.

@@ -215,6 +215,8 @@ impl Server {
             "list_ideas" => self.list_ideas(),
             "get_idea" => self.get_idea(parse(args)?),
             "implement_idea" => self.implement_idea(parse(args)?),
+            "create_idea" => self.create_idea(parse(args)?),
+            "update_idea" => self.update_idea(parse(args)?),
             "list_runs" => self.list_runs(parse(args)?),
             "get_run_summary" => self.get_run_summary(parse(args)?),
             _ => bail!("unknown tool: {name}"),
@@ -666,7 +668,9 @@ impl Server {
     fn list_ideas(&self) -> Result<String> {
         let snap = Loader::new(self.root.clone()).load();
         if snap.ideas.is_empty() {
-            return Ok("No ideas. The user writes them in the Ideas panel of the pviz UI.".into());
+            return Ok("No ideas. The user writes them in the Ideas panel of the pviz UI \
+                       (or asks you to sketch one with create_idea)."
+                .into());
         }
         let mut out = String::new();
         for i in &snap.ideas {
@@ -734,6 +738,49 @@ impl Server {
         Ok(out)
     }
 
+    fn create_idea(&self, a: CreateIdeaArgs) -> Result<String> {
+        let track = self.config().is_some_and(|c| c.ideas.track);
+        let w = |p: &Path, b: &[u8]| project::write_atomic(p, b);
+        let author = if self.client.is_empty() { "agent" } else { self.client.as_str() };
+        let idea = crate::ideas::create_for_agent(
+            &self.root,
+            &a.title,
+            a.note.as_deref().unwrap_or(""),
+            &a.operations,
+            author,
+            track,
+            &w,
+        )?;
+        let mut out = format!("Created {} \"{}\" (draft).\n", idea.meta.id, idea.meta.title);
+        out.push_str(&describe_fork(&self.root, &idea));
+        out.push_str(&idea_next_steps(&self.root, idea.has_fork()));
+        Ok(out)
+    }
+
+    fn update_idea(&self, a: UpdateIdeaArgs) -> Result<String> {
+        let mut idea = crate::ideas::find(&self.root, &a.id)?;
+        if !a.operations.is_empty() {
+            let snap = Loader::new(self.root.clone()).load();
+            if let Some(v) = snap.ideas.iter().find(|i| i.meta.id == idea.meta.id)
+                && v.state.locked()
+            {
+                bail!(
+                    "{} is {}: its fork can no longer be changed. Create a new idea instead.",
+                    idea.meta.id,
+                    v.state.label()
+                );
+            }
+        }
+        if a.title.is_none() && a.note.is_none() && a.operations.is_empty() {
+            bail!("nothing to change: pass title, note or operations");
+        }
+        let w = |p: &Path, b: &[u8]| project::write_atomic(p, b);
+        crate::ideas::refine(&self.root, &mut idea, a.title, a.note, &a.operations, &w)?;
+        let mut out = format!("Updated {} \"{}\".\n", idea.meta.id, idea.meta.title);
+        out.push_str(&describe_fork(&self.root, &idea));
+        Ok(out)
+    }
+
     fn implement_idea(&self, a: IdArgs) -> Result<String> {
         let mut idea = crate::ideas::find(&self.root, &a.id)?;
         let w = |p: &Path, b: &[u8]| project::write_atomic(p, b);
@@ -770,6 +817,40 @@ impl Server {
             note = if idea.note.trim().is_empty() { "(empty)" } else { idea.note.trim() },
         ))
     }
+}
+
+/// The changes of an idea's fork with respect to main, for the agent.
+fn describe_fork(root: &Path, idea: &crate::ideas::Idea) -> String {
+    if !idea.has_fork() {
+        return "No fork: the idea is only a note.\n".into();
+    }
+    match crate::ideas::pending_operations(root, idea) {
+        Ok(ops) if ops.is_empty() => "Fork: same as the current architecture.\n".into(),
+        Ok(ops) => {
+            let mut s = format!("Fork: {} change(s) to the current architecture:\n", ops.len());
+            for op in &ops {
+                s.push_str(&format!("    {}\n", changeset::describe(op)));
+            }
+            s
+        }
+        Err(e) => format!("Fork: cannot compute its changes ({e:#}).\n"),
+    }
+}
+
+fn idea_next_steps(root: &Path, has_fork: bool) -> String {
+    let ui = crate::server::running_instance(root)
+        .map(|url| format!(" ({url})"))
+        .unwrap_or_default();
+    let canvas = if has_fork {
+        "; \"Open on canvas\" shows the fork with the changes highlighted"
+    } else {
+        ""
+    };
+    format!(
+        "\nThe user sees it in the Ideas panel of the pviz UI{ui}{canvas}. The real architecture \
+         and the code are untouched. Tell the user the idea id; refine it with update_idea if they \
+         ask for changes. Do not implement it unless the user asks (then implement_idea).\n"
+    )
 }
 
 const POPULATE_GUIDE: &str = "
@@ -983,6 +1064,33 @@ struct IdArgs {
 }
 
 #[derive(Deserialize, JsonSchema)]
+struct CreateIdeaArgs {
+    /// Short title of the idea.
+    title: String,
+    /// Markdown note: the reasoning, the alternatives, the open questions.
+    #[serde(default)]
+    note: Option<String>,
+    /// Changes to sketch on a fork of the current architecture (same operations as
+    /// propose_changeset; `files` may be omitted). Without them the idea is only a note.
+    #[serde(default)]
+    operations: Vec<Operation>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct UpdateIdeaArgs {
+    /// Id of the idea (e.g. `idea-0002`).
+    id: String,
+    #[serde(default)]
+    title: Option<String>,
+    /// Replaces the whole note: read it with get_idea first and keep the user's text.
+    #[serde(default)]
+    note: Option<String>,
+    /// Applied on top of the idea's fork (created from main if missing).
+    #[serde(default)]
+    operations: Vec<Operation>,
+}
+
+#[derive(Deserialize, JsonSchema)]
 struct ListRunsArgs {
     /// Only the runs linked to this component.
     #[serde(default)]
@@ -1114,6 +1222,16 @@ fn tools() -> Vec<Value> {
             "get_idea",
             "An idea: the user's note, and the operations its fork implies on the current architecture.",
             schema::<IdArgs>(),
+        ),
+        tool(
+            "create_idea",
+            "Sketches an idea when the user asks to explore or compare an alternative WITHOUT changing the code: a note and, with operations, a fork of the architecture the user sees on the canvas with the changes highlighted. Does not touch architecture.yaml, the code or the changesets.",
+            schema::<CreateIdeaArgs>(),
+        ),
+        tool(
+            "update_idea",
+            "Refines an idea: new title or note, more operations applied on its fork. Not allowed on the fork of an idea being implemented.",
+            schema::<UpdateIdeaArgs>(),
         ),
         tool(
             "implement_idea",

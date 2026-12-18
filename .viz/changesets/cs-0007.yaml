@@ -1,0 +1,29 @@
+id: cs-0007
+title: Ideas created and refined by the agent (create_idea / update_idea)
+note: 'The user wants the agent to be able to sketch an idea on request: a note plus a fork of the architecture with the operations already applied, visible in the Ideas panel and on the canvas (fork mode with diff), without touching the real architecture. New MCP tools: create_idea(title, note, operations?) and update_idea(id, title?, note?, operations?) — operations are applied incrementally to the fork (forked first if needed), refused while the idea is implementing/integrated. Ideas record their author (shown in the Ideas panel). AGENTS.md instructions: use create_idea when the user asks to explore an alternative without changing the code.'
+origin: chat
+author: claude-code
+status: done
+created: 2026-12-18T16:41:32Z
+updated: 2026-12-18T16:44:09Z
+review:
+  decision: approve
+  at: 2026-12-18T16:42:05Z
+operations:
+- op: modify_component
+  id: mcp
+  set:
+    description: pviz mcp — JSON-RPC over stdio for agents (propose, wait for approval, complete, check, create / refine / implement ideas, runs). Also pviz check.
+- op: remove_edge
+  edge:
+    from: mcp
+    to: ideas
+- op: add_edge
+  edge:
+    from: mcp
+    to: ideas
+    label: create / implement
+- op: modify_component
+  id: agents
+  set:
+    description: pviz init --agents — AGENTS.md/CLAUDE.md instructions (changesets, ideas), MCP config, Claude Code Stop and PostToolUse hooks.

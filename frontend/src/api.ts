@@ -158,6 +158,8 @@ export interface Idea {
   created?: string;
   updated?: string;
   derived_from?: string;
+  /** Agent that wrote it (create_idea); absent when created in the UI. */
+  author?: string;
   branch?: string;
   base_branch?: string;
   changeset?: string;

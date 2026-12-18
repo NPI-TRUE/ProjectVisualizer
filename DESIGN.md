@@ -237,6 +237,7 @@ Visual diff of open changesets:
 | `complete_changeset(id)` | `done` + merge into `architecture.yaml` |
 | `check_consistency()` | orphan files, broken links (files and symbols), changesets left `in_progress` |
 | `list_ideas()` / `get_idea(id)` | the user's ideas: note, fork, the operations it implies and its conflicts with main (§7.4) |
+| `create_idea(title, note, operations?)` / `update_idea(id, ...)` | the agent sketches or refines an idea on request: note + fork with the operations applied (§7.4) |
 | `implement_idea(id)` | creates the changeset of an idea and returns the branch to work on (§7.4) |
 | `list_runs(component?)` / `get_run_summary(id)` | experiment results |
 
@@ -334,7 +335,7 @@ agent implements it in a dedicated branch.
 |---|---|---|
 | Purpose | a precise change to implement | reasoning, experimenting, comparing alternatives |
 | Content | a list of `operations` | a markdown note + optionally a full copy of the architecture |
-| Written mostly by | the agent | the user |
+| Written mostly by | the agent | the user (or the agent on request, `create_idea`) |
 | Lifecycle | draft → pending → approved → done | draft → implementing (branch) → integrated / abandoned |
 
 **A fork stores the final state, not operations.** The user edits freely, without thinking in
@@ -458,8 +459,18 @@ New MCP tools (§5.1):
      changeset (ids, kinds, **files**), submit it (`update_changeset` → `pending`, then the
      usual approval), implement, `complete_changeset`, commit on the branch; do not merge into
      `base_branch` unless the user asks.
-- The pviz section of `AGENTS.md` adds: "when the user asks to implement an idea, call
-  `implement_idea`".
+- `create_idea(title, note?, operations?)` — when the user asks the agent to explore or compare
+  an alternative *without changing the code*. Creates the idea with the note and, with
+  operations (same format as `propose_changeset`, `files` optional), forks main and applies
+  them: the user sees it in the Ideas panel and on the canvas in fork mode, with the diff. The
+  operations are validated before anything is written, so an invalid request leaves no idea
+  behind. `author` in the front matter records the agent (shown as "by claude-code").
+- `update_idea(id, title?, note?, operations?)` — refines it: `note` replaces the note (the
+  agent reads it first and keeps the user's text), operations are applied on top of the fork
+  (forked first if needed), never rewriting it, so the user's manual edits stay. Refused on
+  the fork of an idea being implemented or integrated.
+- The pviz section of `AGENTS.md` adds: "when the user asks to explore an alternative, use
+  `create_idea` / `update_idea`; when they ask to implement an idea, call `implement_idea`".
 
 Since the agent works in the same working tree, the UI follows the implementation live without
 changes: the watcher sees `architecture.yaml` and the changeset change, the touched boxes glow.

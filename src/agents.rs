@@ -36,9 +36,12 @@ code. Use the tools of the `pviz` MCP server.
 5. If the user asks you to "implement the proposals", use `list_changesets`: the ones drawn by
    the user on the canvas have origin `canvas` and status `draft`; complete them (ids, files,
    edges) with `update_changeset` and submit them with `status: "pending"`.
-6. If the user asks you to "implement the idea X", call `implement_idea` (ideas are notes and
-   forks of the architecture the user writes in the pviz UI; `list_ideas` / `get_idea` read
-   them): it creates a branch and a draft proposal; follow the steps it returns.
+6. Ideas are notes and forks of the architecture, shown in the Ideas panel of the pviz UI.
+   If the user asks you to explore, sketch or compare an alternative without changing the
+   code, write it with `create_idea` (note + operations on a fork) and refine it with
+   `update_idea`. If the user asks you to "implement the idea X", call `implement_idea`
+   (`list_ideas` / `get_idea` read them): it creates a branch and a draft proposal; follow the
+   steps it returns.
 7. Diagram readability: short component `label`s (1–4 words), very short edge `label`s
    (1–3 words, e.g. "batches", "checkpoint") or none; details, types and signatures belong in
    the component's `description`, not in labels. Prefer an overview (5–20 components, grouped

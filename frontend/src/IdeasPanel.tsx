@@ -176,6 +176,7 @@ function IdeaRow({ idea, depth, onOpen }: { idea: Idea; depth: number; onOpen: (
         </span>
         <span className="pviz-cs-meta">
           {formatDate(idea.updated ?? idea.created)}
+          {idea.author && ` · by ${idea.author}`}
           {idea.fork && ` · fork, ${changes} ${changes === 1 ? "change" : "changes"}`}
           {idea.fork && idea.fork.behind > 0 && " · behind main"}
           {idea.branch && ` · ${idea.branch}`}
@@ -253,6 +254,11 @@ function IdeaDetail({
         <code>{idea.id}</code>
         <span className={`pviz-status idea-${idea.state}`}>{IDEA_STATE_LABEL[idea.state]}</span>
         {idea.derived_from && <span className="pviz-tag muted">from {idea.derived_from}</span>}
+        {idea.author && (
+          <span className="pviz-tag muted" title="Written by the agent with create_idea">
+            by {idea.author}
+          </span>
+        )}
       </div>
       <StateLine idea={idea} branch={project.branch} onShowProposals={onShowProposals} />
 
