@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CaptureUpdateAction,
   Excalidraw,
-  Footer,
   MainMenu,
   WelcomeScreen,
   restoreElements,
@@ -791,26 +790,25 @@ export default function App() {
             </WelcomeScreen.Center.Menu>
           </WelcomeScreen.Center>
         </WelcomeScreen>
-
-        <Footer>
-          <div className="pviz-footer">
-            {!connected && <span className="pviz-badge offline">Disconnected, reconnecting…</span>}
-            {diagnostics.length > 0 && (
-              <button
-                className={`pviz-badge ${errors ? "error" : "warning"}`}
-                onClick={() => setShowDiagnostics((v) => !v)}
-              >
-                {[
-                  errors && `${errors} ${errors === 1 ? "error" : "errors"}`,
-                  warnings && `${warnings} ${warnings === 1 ? "warning" : "warnings"}`,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </button>
-            )}
-          </div>
-        </Footer>
       </Excalidraw>
+
+      {/* Outside Excalidraw's Footer (which packs its items to the left): always centered. */}
+      <div className="pviz-footer">
+        {!connected && <span className="pviz-badge offline">Disconnected, reconnecting…</span>}
+        {diagnostics.length > 0 && (
+          <button
+            className={`pviz-badge ${errors ? "error" : "warning"}`}
+            onClick={() => setShowDiagnostics((v) => !v)}
+          >
+            {[
+              errors && `${errors} ${errors === 1 ? "error" : "errors"}`,
+              warnings && `${warnings} ${warnings === 1 ? "warning" : "warnings"}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </button>
+        )}
+      </div>
 
       {showDiagnostics && diagnostics.length > 0 && (
         <div className="pviz-diagnostics">

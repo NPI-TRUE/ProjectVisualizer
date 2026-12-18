@@ -90,12 +90,21 @@ body,
 
 /* ---------- footer badges ---------- */
 
+/* Centered in the window, on the same line as Excalidraw's zoom controls. */
 .pviz-footer {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  height: 2.25rem;
   display: flex;
   gap: 8px;
-  justify-content: center;
   align-items: center;
-  height: 100%;
+  z-index: 5;
+  pointer-events: none;
+}
+.pviz-footer > * {
+  pointer-events: auto;
 }
 
 .pviz-badge {
