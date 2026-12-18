@@ -379,6 +379,8 @@ export async function buildDiagram(view: Overlay, layout: Layout, config: Config
     const pos = layout.nodes[n.id] ?? auto.positions[n.id] ?? { x: 0, y: 0 };
     boxes[n.id] = { x: pos.x, y: pos.y, ...sizes[n.id], shape: styles[n.id]?.shape ?? "rectangle" };
   }
+  const pinned = new Set(nodes.map((n) => n.id).filter((id) => layout.nodes[id]));
+  const moved = new Set([...pinned, ...resolveOverlaps(nodes, arch.groups, boxes, pinned)]);
 
   const skeletons: ExcalidrawElementSkeleton[] = [];
 
@@ -508,7 +510,7 @@ export async function buildDiagram(view: Overlay, layout: Layout, config: Config
     }
   }
 
-  const routes = routeEdges(edges, boxes, auto.routes, layout);
+  const routes = routeEdges(edges, boxes, auto.routes, moved);
 
   edges.forEach((e, k) => {
     const from = boxes[e.from];
@@ -582,21 +584,123 @@ export function activityElements(boxes: Record<string, Box>, active: Iterable<st
   return convertToExcalidrawElements(skeletons, { regenerateIds: false }) as ExcalidrawElement[];
 }
 
+type Rect = Pick<Box, "x" | "y" | "width" | "height">;
+
+/** Minimum free space kept between boxes (and group frames) pushed apart. */
+const OVERLAP_GAP = 40;
+
+function boundsOf(rects: Rect[], pad = { top: 0, right: 0, bottom: 0, left: 0 }): Rect {
+  const x = Math.min(...rects.map((r) => r.x)) - pad.left;
+  const y = Math.min(...rects.map((r) => r.y)) - pad.top;
+  const right = Math.max(...rects.map((r) => r.x + r.width)) + pad.right;
+  const bottom = Math.max(...rects.map((r) => r.y + r.height)) + pad.bottom;
+  return { x, y, width: right - x, height: bottom - y };
+}
+
+/** Closest position of `r` (Manhattan distance) at least OVERLAP_GAP away from every obstacle. */
+function nearestFreeSpot(r: Rect, obstacles: Rect[]): Rect {
+  const g = OVERLAP_GAP;
+  const hits = (c: Rect) =>
+    obstacles.some(
+      (o) => c.x < o.x + o.width + g && o.x < c.x + c.width + g && c.y < o.y + o.height + g && o.y < c.y + c.height + g,
+    );
+  if (!hits(r)) return r;
+  // Candidates: flush against a side of some obstacle, on either axis. Right of the
+  // rightmost obstacle is always free, so a spot is always found.
+  const xs = [r.x, ...obstacles.flatMap((o) => [o.x + o.width + g, o.x - r.width - g])];
+  const ys = [r.y, ...obstacles.flatMap((o) => [o.y + o.height + g, o.y - r.height - g])];
+  let best = r;
+  let bestDistance = Infinity;
+  for (const x of xs) {
+    for (const y of ys) {
+      const d = Math.abs(x - r.x) + Math.abs(y - r.y);
+      if (d < bestDistance && !hits({ ...r, x, y })) {
+        best = { ...r, x, y };
+        bestDistance = d;
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * Places `units` (sets of boxes moved together) one by one at the nearest spot that is free
+ * of `obstacles`; each placed unit becomes an obstacle for the next. Returns the moved keys.
+ */
+function placeUnits(units: { keys: string[]; rect: Rect }[], obstacles: Rect[], boxes: Record<string, Box>) {
+  const moved: string[] = [];
+  units.sort((a, b) => a.rect.x - b.rect.x || a.rect.y - b.rect.y);
+  for (const u of units) {
+    const spot = nearestFreeSpot(u.rect, obstacles);
+    const dx = spot.x - u.rect.x;
+    const dy = spot.y - u.rect.y;
+    if (dx || dy) {
+      for (const k of u.keys) {
+        boxes[k].x += dx;
+        boxes[k].y += dy;
+        moved.push(k);
+      }
+    }
+    obstacles.push(spot);
+  }
+  return moved;
+}
+
+/**
+ * Boxes placed by hand keep their position while the others come from a fresh automatic
+ * layout, which changes whenever the graph does (a group collapsed, a component added):
+ * the two can overlap. The automatic boxes are moved to the nearest free spot instead —
+ * a whole expanded group at a time, so that its frame does not cover other boxes.
+ * Hand-placed boxes are never moved. Returns the keys of the boxes that were moved.
+ */
+function resolveOverlaps(nodes: LayoutNode[], groups: Group[], boxes: Record<string, Box>, pinned: Set<string>) {
+  if (!pinned.size) return [];
+  const groupIds = new Set(groups.map((g) => g.id));
+  const units = new Map<string, string[]>();
+  for (const n of nodes) {
+    const key = n.group && groupIds.has(n.group) ? `group:${n.group}` : `node:${n.id}`;
+    const members = units.get(key) ?? [];
+    members.push(n.id);
+    units.set(key, members);
+  }
+
+  const moved: string[] = [];
+  const fixed: Rect[] = [];
+  const free: { keys: string[]; rect: Rect }[] = [];
+  for (const [key, keys] of units) {
+    const isGroup = key.startsWith("group:");
+    if (keys.some((k) => pinned.has(k))) {
+      // A group with hand-placed members stays where they are: its automatic members
+      // only have to make room inside it.
+      if (isGroup) {
+        const auto = keys.filter((k) => !pinned.has(k)).map((k) => ({ keys: [k], rect: { ...boxes[k] } }));
+        moved.push(...placeUnits(auto, keys.filter((k) => pinned.has(k)).map((k) => boxes[k]), boxes));
+      }
+      fixed.push(boundsOf(keys.map((k) => boxes[k]), isGroup ? GROUP_PAD : undefined));
+    } else {
+      free.push({ keys, rect: boundsOf(keys.map((k) => boxes[k]), isGroup ? GROUP_PAD : undefined) });
+    }
+  }
+  moved.push(...placeUnits(free, fixed, boxes));
+  return moved;
+}
+
 /**
  * Final route of every edge. ELK's routes avoid the boxes as ELK placed them: they are kept
- * unless an end was moved by hand or the route now crosses a moved box. The others are
- * routed orthogonally around the boxes as they are, avoiding the edges already drawn.
+ * unless an end was moved (by hand or to resolve an overlap) or the route now crosses a
+ * moved box. The others are routed orthogonally around the boxes as they are, avoiding the
+ * edges already drawn.
  */
 function routeEdges(
   edges: LayoutEdge[],
   boxes: Record<string, Box>,
   elkRoutes: Record<number, Point[]>,
-  layout: Layout,
+  movedKeys: Set<string>,
 ): (Point[] | undefined)[] {
-  const moved = Object.keys(layout.nodes).filter((k) => boxes[k]);
+  const moved = [...movedKeys].filter((k) => boxes[k]);
   const routes = edges.map((e, k) => {
     const r = elkRoutes[k];
-    if (!r || layout.nodes[e.from] || layout.nodes[e.to]) return undefined;
+    if (!r || movedKeys.has(e.from) || movedKeys.has(e.to)) return undefined;
     return moved.some((m) => pathHitsBox(r, boxes[m])) ? undefined : r;
   });
   if (routes.every((r, k) => r || !boxes[edges[k].from] || !boxes[edges[k].to])) return routes;
