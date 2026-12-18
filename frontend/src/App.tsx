@@ -204,6 +204,12 @@ export default function App() {
 
   useEffect(() => () => clearTimeout(glowTimerRef.current), []);
 
+  // Tab title, to tell several pviz tabs apart.
+  const projectName = project?.name;
+  useEffect(() => {
+    document.title = projectName ? `pviz · ${projectName}` : "pviz";
+  }, [projectName]);
+
   // Start with the hand tool: the diagram is mostly explored (pan, click a box for its
   // details), drawing is the exception.
   useEffect(() => {

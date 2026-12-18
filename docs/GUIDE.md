@@ -229,6 +229,8 @@ coming next.
 - **Spacing**: the layout leaves room for edge labels and picks the orientation (horizontal or
   vertical) that best fits the window. If the diagram is still too cramped, increase
   `ui.spacing` in `config.yaml` (default `1`, from `0.5` to `3`; e.g. `spacing: 1.5`).
+- **Browser tab**: the title shows the project name (`pviz · <project>`), to tell several pviz
+  tabs apart.
 - **Search a file** (magnifier at the top right, or `/`): type part of a file name or path
   (several words must all match); `↑`/`↓` and `Enter`, or a click, zoom on the box that
   contains the file, highlighted for a moment, and open its details. A file in a collapsed
