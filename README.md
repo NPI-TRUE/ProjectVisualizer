@@ -3,6 +3,10 @@
 Shows a project's architecture as an Excalidraw-style diagram, updated live while the agent
 (Claude Code, Codex, Antigravity) changes the code.
 
+![pviz showing its own architecture](docs/images/architecture.png)
+
+*pviz showing its own architecture (`.viz/architecture.yaml`).*
+
 ## Installation
 
 ```sh
