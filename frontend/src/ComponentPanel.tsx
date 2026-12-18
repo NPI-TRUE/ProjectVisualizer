@@ -1,6 +1,7 @@
 import type { Activity, Component, Group, ResolvedFile, Snapshot } from "./api";
 import { MARK_STYLE, STATUS_LABEL } from "./diagram";
 import type { PreviewTarget } from "./FilePreview";
+import { RunsSection } from "./RunsSection";
 
 interface Props {
   component: Component;
@@ -13,6 +14,7 @@ interface Props {
   onOpen: (path: string, line?: number) => void;
   onShowProposals: () => void;
   onCollapseGroup: (groupId: string) => void;
+  theme: "light" | "dark";
 }
 
 const MAX_ACTIVITY = 10;
@@ -29,6 +31,7 @@ export function ComponentPanel({
   onOpen,
   onShowProposals,
   onCollapseGroup,
+  theme,
 }: Props) {
   const arch = project.view.architecture;
   const mark = project.view.components[component.id];
@@ -155,22 +158,7 @@ export function ComponentPanel({
         </section>
       )}
 
-      {(component.runs || (component.metrics?.length ?? 0) > 0) && (
-        <section>
-          <h3>Experiments</h3>
-          {component.runs && (
-            <p>
-              Run: <code>{component.runs}</code>
-            </p>
-          )}
-          {component.metrics && component.metrics.length > 0 && (
-            <p>
-              Metrics: {component.metrics.map((m) => <code key={m}>{m}</code>)}
-            </p>
-          )}
-          <p className="pviz-empty">Run charts will come with the W&amp;B integration.</p>
-        </section>
-      )}
+      <RunsSection key={component.id} component={component} theme={theme} />
 
       {component.origin && (
         <p className="pviz-origin">

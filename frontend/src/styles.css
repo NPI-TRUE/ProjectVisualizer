@@ -1352,3 +1352,188 @@ body,
   font-size: 1rem;
   margin-left: auto;
 }
+
+/* Experiment runs (RunsSection, MetricChart) */
+.pviz-runs h3 {
+  display: flex;
+  align-items: center;
+}
+.pviz-runs-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.pviz-small-button.active {
+  background: var(--pviz-hover);
+  color: var(--pviz-accent);
+  border-color: var(--pviz-accent);
+}
+.pviz-error {
+  color: #e03131;
+  font-size: 0.85rem;
+}
+
+.pviz-run-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+.pviz-run {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--pviz-muted);
+}
+.pviz-run:hover:not(:disabled) {
+  background: var(--pviz-hover);
+}
+.pviz-run:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.pviz-run.on {
+  color: var(--pviz-fg);
+}
+.pviz-run i,
+.pviz-metric-values i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  border: 1.5px solid var(--pviz-border);
+  box-sizing: border-box;
+}
+.pviz-run.on i,
+.pviz-metric-values i {
+  border: none;
+}
+.pviz-run-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pviz-run-status,
+.pviz-run-steps {
+  flex: none;
+  font-size: 0.7rem;
+  color: var(--pviz-muted);
+}
+.pviz-run-status {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--pviz-hover);
+}
+.pviz-run-steps {
+  font-variant-numeric: tabular-nums;
+}
+
+.pviz-metric {
+  margin-top: 14px;
+}
+.pviz-metric-title {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+  margin-bottom: 4px;
+}
+.pviz-metric-missing {
+  font-size: 0.75rem;
+  color: var(--pviz-muted);
+  margin: 2px 0 0;
+}
+
+.pviz-chart {
+  position: relative;
+}
+.pviz-chart .u-select {
+  background: var(--pviz-hover);
+  opacity: 0.6;
+}
+.pviz-chart-tip {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  background: var(--pviz-bg);
+  color: var(--pviz-fg);
+  box-shadow: var(--pviz-shadow);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  max-width: 220px;
+}
+.pviz-chart-tip-x {
+  color: var(--pviz-muted);
+  margin-bottom: 2px;
+}
+.pviz-chart-tip div:not(.pviz-chart-tip-x) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pviz-chart-tip i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex: none;
+}
+.pviz-chart-tip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+}
+.pviz-chart-tip b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  margin-left: 8px;
+}
+
+.pviz-metric-values {
+  font-size: 0.75rem;
+  margin-top: 2px;
+}
+.pviz-metric-values summary {
+  cursor: pointer;
+  color: var(--pviz-muted);
+}
+.pviz-metric-values table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.pviz-metric-values th {
+  text-align: right;
+  font-weight: 600;
+  color: var(--pviz-muted);
+}
+.pviz-metric-values th:first-child,
+.pviz-metric-values td:first-child {
+  text-align: left;
+}
+.pviz-metric-values td {
+  text-align: right;
+  padding: 2px 0;
+  border-top: 1px solid var(--pviz-border);
+}
+.pviz-run-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 150px;
+  white-space: nowrap;
+}
+.pviz-run-cell span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

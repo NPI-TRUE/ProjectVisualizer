@@ -240,7 +240,46 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   return res.status === 204 ? (undefined as T) : res.json();
 }
 
+/** A run of an experiment (see src/runs.rs). */
+export interface RunSummary {
+  id: string;
+  name?: string;
+  format: string;
+  path: string;
+  experiment?: string;
+  status?: string;
+  started?: string;
+  updated?: string;
+  config?: unknown;
+  metrics: string[];
+  rows: number;
+  last_step?: number;
+  last: Record<string, number>;
+  components: string[];
+}
+
+/** Metric history in columns: row i is (step[i], ts[i], metrics[k][i]...). */
+export interface Series {
+  step: number[];
+  ts: (number | null)[];
+  metrics: Record<string, (number | null)[]>;
+}
+
 export const api = {
+  runs: (component?: string) =>
+    request<{ runs: RunSummary[]; warnings: string[] }>(
+      "GET",
+      `/api/runs${component ? `?component=${encodeURIComponent(component)}` : ""}`,
+    ),
+  runMetrics: (id: string, keys: string[], maxPoints?: number) => {
+    const q = new URLSearchParams();
+    if (keys.length > 0) q.set("keys", keys.join(","));
+    if (maxPoints) q.set("max_points", String(maxPoints));
+    return request<{ run: RunSummary; series: Series }>(
+      "GET",
+      `/api/runs/${encodeURIComponent(id)}/metrics?${q}`,
+    );
+  },
   init: () => request<Snapshot>("POST", "/api/init"),
   saveLayout: (layout: Layout) => request<void>("PUT", "/api/layout", layout),
   saveSketches: (sketches: unknown) => request<void>("PUT", "/api/sketches", sketches),

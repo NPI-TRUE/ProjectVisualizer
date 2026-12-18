@@ -1,6 +1,6 @@
 # ProjectVisualizer (`pviz`) — Design
 
-> Status: phases 0–4 implemented (phase 4 without direct editing on the canvas, see §8). Last updated: 2026-12-17
+> Status: phases 0–4 implemented (phase 4 without direct editing on the canvas, see §8); phase 5 in progress (`pviz-jsonl` runs and charts in the component panel). Last updated: 2026-12-18
 
 ## 1. Goal
 
@@ -305,6 +305,24 @@ Runs are linked to components through `runs:` (glob on the W&B name/group/tag) o
 
 **Other adapters** (later phases): CSV, TensorBoard, MLflow.
 
+### 6.1 Implementation (`src/runs.rs`, `RunsSection.tsx`)
+
+- **Reading**: every metrics file is read incrementally (byte offset of the last complete line,
+  kept in a cache in the server): a growing run costs only its new lines, a partial last line
+  is left for later, a truncated file is read again from the start. Same-step lines are merged,
+  nested objects flattened to `a/b`, `NaN`/`Infinity` become gaps.
+- **Columnar series** `{ step, ts, metrics: { key: [value | null] } }`: the shape uPlot wants,
+  no conversion in the browser. Metrics are not part of the project snapshot (they can be
+  large): `GET /api/runs?component=` (summaries) and `GET /api/runs/{id}/metrics?keys=&max_points=`.
+- **Downsampling on the server**: per metric, the rows are split in `max_points / 2` buckets
+  and the min and max of each are kept (plus first and last), so spikes survive.
+- **Linking**: `experiment` in `meta.json` = component id, or the component's `runs` glob
+  matches the run id or its folder (relative to the root). Computed against the diagram as
+  shown (with open proposals).
+- **Charts**: one uPlot chart per metric, runs overlaid (x = step, joined with `uPlot.join`),
+  shared crosshair. At most 8 runs at once, colors from a fixed categorical palette (validated
+  for color vision deficiencies in light and dark); a run keeps its color while it is shown.
+
 ## 7. Ideas
 
 A space to think about architecture changes *before* deciding what to do: a free note and,
@@ -484,7 +502,7 @@ changeset. Whether canvas proposals are still needed will be re-evaluated after 
 | ✅ **2 — Agent loop** | `pviz mcp`, changesets + visual diff, approval panel, `approval` modes, generation of instructions/MCP config/hooks |
 | ✅ **3 — Consistency and canvas** | orphan files, live activity, proposals from the canvas, symbols via tree-sitter |
 | ✅ **4 — Ideas** | `.viz/ideas/`, left ideas panel with markdown notes, fork mode with diff and editable panels, YAML tab, update from main (3-way merge), `list_ideas`/`get_idea`/`implement_idea` with a branch per idea, promote to proposal. Later: direct editing on the canvas |
-| **5 — Experiments** | W&B adapter (local + API), live charts, run comparison, `pviz-jsonl` |
+| **5 — Experiments** | ✅ `pviz-jsonl`, charts in the component panel, `list_runs`/`get_run_summary`. Next: live charts (watcher on the run folders + incremental WebSocket messages), run comparison view, W&B adapter (local + API) |
 | **6 — Extras** | architecture timeline from git, CSV/TensorBoard adapters, Tauri packaging |
 
 ## 9. Decisions taken

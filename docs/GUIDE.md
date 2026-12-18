@@ -53,7 +53,7 @@ If an instance is already running for that repo, it opens that one instead of st
 
 | File | Written by | Content |
 |---|---|---|
-| `config.yaml` | user | name, approval mode, agents, styles per `kind`, editor, spacing |
+| `config.yaml` | user | name, approval mode, agents, styles per `kind`, editor, spacing, run sources |
 | `architecture.yaml` | agent / user | components, edges, groups, linked files |
 | `layout.json` | UI | positions of boxes moved by hand, collapsed groups |
 | `sketches.excalidraw` | UI | free drawings on top of the diagram |
@@ -116,7 +116,7 @@ stays visible), `never` (tracking only).
 MCP tools: `init_project`, `set_architecture` (first draft only), `get_architecture`, `get_component`, `find_components_for_file`,
 `propose_changeset`, `list_changesets`, `get_changeset`, `update_changeset`,
 `wait_for_approval`, `complete_changeset`, `check_consistency`, `list_ideas`, `get_idea`,
-`implement_idea`.
+`implement_idea`, `list_runs`, `get_run_summary`.
 
 With `ui.autostart: true` in `config.yaml`, the UI starts by itself in the background when the
 agent launches `pviz mcp`.
@@ -159,6 +159,52 @@ time of the fork, positions and drawings). The folder ignores itself (`.viz/idea
 so ideas stay the same when you switch branch; note that `git clean -x` deletes them. Set
 `ideas: { track: true }` in `config.yaml` to version them instead.
 
+## Experiment runs
+
+pviz charts the metrics of your runs in the panel of the component they belong to. List the run
+sources in `config.yaml`:
+
+```yaml
+runs:
+  - format: pviz-jsonl
+    path: runs/            # one folder per run
+```
+
+The `pviz-jsonl` format is one folder per run, easy to write from any language:
+
+```
+runs/grpo_baseline-001/
+├── meta.json        # {"experiment": "grpo_baseline", "name": "lr=1e-5", "status": "running",
+│                    #  "started": "2026-12-16T10:00:00Z", "config": {"lr": 1e-5}}   (all optional)
+└── metrics.jsonl    # one JSON object per line: {"step": 120, "ts": 1734370000, "reward/mean": 0.42, "kl": 0.013}
+```
+
+- `step` (or `_step`) is the x axis; without it the line number is used. `ts` (or `_timestamp`)
+  is optional. Every other number is a metric; nested objects become `parent/child` keys
+  (`{"eval": {"acc": 0.8}}` → `eval/acc`). Lines with the same step as the previous one are
+  merged, so metrics can be logged separately. `NaN` / `Infinity` (written by Python's `json`)
+  are gaps.
+- A run belongs to a component when its `experiment` is the component id, or when the
+  component's `runs` glob matches the run id or folder:
+
+  ```yaml
+  - id: grpo_baseline
+    kind: experiment
+    runs: "runs/grpo_baseline-*"
+    metrics: [reward/mean, kl, loss]   # charts to show (default: all metrics, up to 12)
+  ```
+
+- In the panel: the linked runs (newest first; click to show or hide, up to 8 at once, each
+  keeps its color), one chart per metric with a shared crosshair and a tooltip, drag to zoom
+  (double click to reset), **log** for a logarithmic y axis, **↻** to reload, and a table with
+  last / min / max under each chart. Long runs are downsampled on the server keeping the
+  min and max of every interval, so spikes stay visible.
+- The agent reads runs with `list_runs` (status, steps, last values) and `get_run_summary`
+  (config, and count / last / min / max of every metric with their steps).
+
+The W&B adapters (`wandb-local`, `wandb-api`) and live updates while a run is training are
+coming next.
+
 ## In the UI
 
 - **Diagram generated** from `architecture.yaml`, with automatic layout (ELK). It updates as
@@ -178,7 +224,7 @@ so ideas stay the same when you switch branch; note that `git clean -x` deletes 
   vertical) that best fits the window. If the diagram is still too cramped, increase
   `ui.spacing` in `config.yaml` (default `1`, from `0.5` to `3`; e.g. `spacing: 1.5`).
 - **Click a box**: description, linked files (preview and "Open" in the editor), recent
-  activity on its files, incoming and outgoing edges. Files linked with a `symbol` open at its
+  activity on its files, incoming and outgoing edges, charts of its runs (see above). Files linked with a `symbol` open at its
   line.
 - **File preview**: outline of the definitions (functions, classes, structs, methods...) for
   Rust, Python, JavaScript/TypeScript and Go, via tree-sitter. Click a symbol to jump to it,

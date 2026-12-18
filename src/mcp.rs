@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use crate::changeset::{self, Changeset, Operation, Origin, Status};
 use crate::model::{ApprovalMode, Config};
 use crate::project::{self, Level, Loader};
+use crate::runs;
 
 const PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -214,6 +215,8 @@ impl Server {
             "list_ideas" => self.list_ideas(),
             "get_idea" => self.get_idea(parse(args)?),
             "implement_idea" => self.implement_idea(parse(args)?),
+            "list_runs" => self.list_runs(parse(args)?),
+            "get_run_summary" => self.get_run_summary(parse(args)?),
             _ => bail!("unknown tool: {name}"),
         }
     }
@@ -404,6 +407,75 @@ impl Server {
             ));
         }
         Ok(out)
+    }
+
+    fn list_runs(&self, a: ListRunsArgs) -> Result<String> {
+        let snap = Loader::new(self.root.clone()).load();
+        let list = runs::discover(
+            &self.root,
+            snap.config.as_ref(),
+            &snap.view.architecture,
+            &mut runs::Cache::default(),
+        );
+        let mut out = String::new();
+        for w in &list.warnings {
+            out.push_str(&format!("warning: {w}\n"));
+        }
+        let selected: Vec<_> = list
+            .runs
+            .iter()
+            .filter(|r| a.component.as_ref().is_none_or(|c| r.components.contains(c)))
+            .collect();
+        if selected.is_empty() {
+            out.push_str(if snap.config.as_ref().is_some_and(|c| !c.runs.is_empty()) {
+                "No runs found."
+            } else {
+                "No run sources: add them to `runs` in .viz/config.yaml \
+                 (e.g. `- { format: pviz-jsonl, path: runs/ }`)."
+            });
+            return Ok(out);
+        }
+        for r in selected {
+            out.push_str(&format!("- {}", r.id));
+            if let Some(n) = &r.name {
+                out.push_str(&format!(" ({n})"));
+            }
+            out.push_str(&format!(
+                " [{}] {} steps",
+                r.status.as_deref().unwrap_or("unknown status"),
+                r.rows
+            ));
+            if let Some(s) = r.last_step {
+                out.push_str(&format!(", last step {s}"));
+            }
+            if !r.components.is_empty() {
+                out.push_str(&format!(", components: {}", r.components.join(", ")));
+            }
+            if !r.last.is_empty() {
+                let last: Vec<String> = r.last.iter().take(12).map(|(k, v)| format!("{k}={v:.6}")).collect();
+                out.push_str(&format!("\n  last: {}", last.join(", ")));
+                if r.last.len() > 12 {
+                    out.push_str(&format!(" (+{} more)", r.last.len() - 12));
+                }
+            }
+            out.push('\n');
+        }
+        Ok(out)
+    }
+
+    fn get_run_summary(&self, a: IdArgs) -> Result<String> {
+        let snap = Loader::new(self.root.clone()).load();
+        let (run, series) = runs::series(
+            &self.root,
+            snap.config.as_ref(),
+            &snap.view.architecture,
+            &mut runs::Cache::default(),
+            &a.id,
+        )
+        .ok_or_else(|| anyhow!("run '{}' not found (see list_runs)", a.id))?;
+        let stats = runs::stats(&series);
+        let out = json!({ "run": run, "metrics": stats });
+        Ok(serde_yaml::to_string(&out)?)
     }
 
     fn find_components_for_file(&self, a: PathArgs) -> Result<String> {
@@ -911,6 +983,13 @@ struct IdArgs {
 }
 
 #[derive(Deserialize, JsonSchema)]
+struct ListRunsArgs {
+    /// Only the runs linked to this component.
+    #[serde(default)]
+    component: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
 struct PathArgs {
     /// File path relative to the repository root.
     path: String,
@@ -1039,6 +1118,16 @@ fn tools() -> Vec<Value> {
         tool(
             "implement_idea",
             "Starts implementing an idea when the user asks (e.g. \"implement idea X\"): checks the working tree is clean, creates and switches to the branch idea/<slug>, creates a draft changeset (origin idea) with the fork's operations. Then follow the instructions it returns.",
+            schema::<IdArgs>(),
+        ),
+        tool(
+            "list_runs",
+            "Experiment runs (from the sources in config.runs): status, steps, last value of every metric, linked components.",
+            schema::<ListRunsArgs>(),
+        ),
+        tool(
+            "get_run_summary",
+            "One run: metadata, config, and per metric count, last, min and max (with their steps).",
             schema::<IdArgs>(),
         ),
         tool(

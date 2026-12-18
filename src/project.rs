@@ -129,10 +129,11 @@ pub fn init(root: &Path, opts: &InitOptions) -> Result<Vec<String>> {
              \x20   - \"**/__pycache__/**\"\n\
              \x20   - \"*.lock\"\n\
              \n\
+             # Experiment runs, charted in the panel of their component.\n\
              runs: []\n\
              # runs:\n\
-             #   - format: wandb-local\n\
-             #     path: wandb/\n"
+             #   - format: pviz-jsonl   # runs/<id>/meta.json + metrics.jsonl\n\
+             #     path: runs/\n"
         ),
     )?;
 

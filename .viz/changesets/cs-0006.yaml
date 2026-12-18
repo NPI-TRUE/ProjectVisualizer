@@ -1,0 +1,53 @@
+id: cs-0006
+title: 'Experiment runs: pviz-jsonl reader and charts in the component panel'
+note: 'Phase 5, step 1. A runs module reads runs in the pviz-jsonl format (runs/<id>/meta.json + metrics.jsonl) from the folders in config.runs and links them to components (component.runs glob on the run id, or meta.experiment == component id). REST API: GET /api/runs?component=, GET /api/runs/{id}/metrics?keys=&max_points= (columnar series, downsampled on the server). MCP: list_runs, get_run_summary. Frontend: uPlot charts in the component panel, one chart per metric with the linked runs overlaid. Live streaming, run comparison view and W&B adapters come in later steps.'
+origin: chat
+author: claude-code
+status: done
+created: 2026-12-18T16:25:27Z
+updated: 2026-12-18T16:34:00Z
+review:
+  decision: approve
+  at: 2026-12-18T16:26:17Z
+operations:
+- op: add_component
+  component:
+    id: runs
+    label: Experiment runs
+    kind: module
+    group: backend
+    description: 'Run sources from config.runs (pviz-jsonl for now): run list and summaries, link to components (runs glob / meta.experiment), columnar metric series with server-side downsampling.'
+    files:
+    - src/runs.rs
+- op: add_component
+  component:
+    id: run_charts
+    label: Run charts
+    kind: module
+    group: frontend
+    description: 'uPlot wrapper and the Runs section of the component panel: one chart per metric, linked runs overlaid, clickable legend.'
+    files:
+    - frontend/src/MetricChart.tsx
+    - frontend/src/RunsSection.tsx
+- op: add_edge
+  edge:
+    from: server
+    to: runs
+    label: runs / metrics
+- op: add_edge
+  edge:
+    from: mcp
+    to: runs
+    label: list_runs
+- op: add_edge
+  edge:
+    from: runs
+    to: model
+- op: add_edge
+  edge:
+    from: panels
+    to: run_charts
+- op: modify_component
+  id: panels
+  set:
+    description: Component details with linked files, recent activity, charts of the linked runs, file preview with symbol outline.

@@ -4,6 +4,7 @@ mod ideas;
 mod mcp;
 mod model;
 mod project;
+mod runs;
 mod server;
 mod symbols;
 

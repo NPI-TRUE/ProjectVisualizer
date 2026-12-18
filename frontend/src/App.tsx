@@ -865,6 +865,7 @@ export default function App() {
           onPreview={setPreview}
           onOpen={openInEditor}
           onCollapseGroup={(gid) => setCollapsed([gid], true)}
+          theme={theme}
         />
       )}
 

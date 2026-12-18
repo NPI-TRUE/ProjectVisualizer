@@ -26,6 +26,7 @@ use crate::changeset::{self, Changeset, Decision, Operation, Origin, Review, Sta
 use crate::ideas;
 use crate::model::{ApprovalMode, Architecture, Layout};
 use crate::project::{self, Loader, Snapshot};
+use crate::runs;
 
 pub struct ServeOptions {
     pub port: Option<u16>,
@@ -43,6 +44,8 @@ struct AppState {
     own_writes: Mutex<HashMap<PathBuf, u64>>,
     /// Recent file changes in the repo, sent to clients when they connect.
     activity: Mutex<VecDeque<Activity>>,
+    /// Metric files of the runs read so far (re-read incrementally).
+    runs: Arc<Mutex<runs::Cache>>,
     port: u16,
 }
 
@@ -143,6 +146,7 @@ pub async fn serve(root: PathBuf, opts: ServeOptions) -> Result<()> {
         tx,
         own_writes: Mutex::new(HashMap::new()),
         activity: Mutex::new(VecDeque::new()),
+        runs: Arc::new(Mutex::new(runs::Cache::default())),
         port,
     });
 
@@ -163,6 +167,8 @@ pub async fn serve(root: PathBuf, opts: ServeOptions) -> Result<()> {
         .route("/api/ideas/{id}/layout", put(put_idea_layout))
         .route("/api/ideas/{id}/sketches", put(put_idea_sketches))
         .route("/api/ideas/{id}/action", post(post_idea_action))
+        .route("/api/runs", get(get_runs))
+        .route("/api/runs/{id}/metrics", get(get_run_metrics))
         .route("/api/file", get(get_file))
         .route("/api/symbols", get(get_symbols))
         .route("/api/open", post(post_open))
@@ -817,6 +823,73 @@ async fn post_idea_action(
 #[derive(Deserialize)]
 struct FileQuery {
     path: String,
+}
+
+// ---------------------------------------------------------------------------
+// runs
+// ---------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+struct RunsQuery {
+    /// Only the runs linked to this component.
+    component: Option<String>,
+}
+
+/// Runs of the configured sources with their summaries.
+async fn get_runs(
+    State(state): State<Shared>,
+    Query(q): Query<RunsQuery>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let snap = state.snapshot.lock().unwrap().clone();
+    let cache = state.runs.clone();
+    let root = state.root();
+    let mut list = tokio::task::spawn_blocking(move || {
+        runs::discover(&root, snap.config.as_ref(), &snap.view.architecture, &mut cache.lock().unwrap())
+    })
+    .await
+    .map_err(|e| anyhow!(e))?;
+    if let Some(c) = &q.component {
+        list.runs.retain(|r| r.components.contains(c));
+    }
+    Ok(Json(serde_json::json!({ "runs": list.runs, "warnings": list.warnings })))
+}
+
+#[derive(Deserialize)]
+struct MetricsQuery {
+    /// Comma separated metric keys (default: all).
+    keys: Option<String>,
+    /// Maximum points per metric (default 2000).
+    max_points: Option<usize>,
+}
+
+/// Metric history of a run, as columns, downsampled on the server.
+async fn get_run_metrics(
+    State(state): State<Shared>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    Query(q): Query<MetricsQuery>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let snap = state.snapshot.lock().unwrap().clone();
+    let cache = state.runs.clone();
+    let root = state.root();
+    let keys: Vec<String> = q
+        .keys
+        .as_deref()
+        .unwrap_or("")
+        .split(',')
+        .map(str::trim)
+        .filter(|k| !k.is_empty())
+        .map(str::to_string)
+        .collect();
+    let max_points = q.max_points.unwrap_or(runs::DEFAULT_MAX_POINTS);
+    let found = tokio::task::spawn_blocking(move || {
+        let mut cache = cache.lock().unwrap();
+        runs::series(&root, snap.config.as_ref(), &snap.view.architecture, &mut cache, &id)
+            .map(|(run, series)| (run, runs::downsample(&series, &keys, max_points)))
+    })
+    .await
+    .map_err(|e| anyhow!(e))?;
+    let (run, series) = found.ok_or_else(|| ApiError(StatusCode::NOT_FOUND, "run not found".into()))?;
+    Ok(Json(serde_json::json!({ "run": run, "series": series })))
 }
 
 /// Resolves a path relative to the project root, refusing anything outside of it.

@@ -89,7 +89,7 @@ components:
   label: Side panels
   kind: module
   group: frontend
-  description: Component details with linked files, recent activity, file preview with symbol outline.
+  description: Component details with linked files, recent activity, charts of the linked runs, file preview with symbol outline.
   files:
   - frontend/src/ComponentPanel.tsx
   - frontend/src/FilePreview.tsx
@@ -143,6 +143,23 @@ components:
   - frontend/src/ForkEditor.tsx
   - frontend/src/markdown.ts
   origin: cs-0003
+- id: runs
+  label: Experiment runs
+  kind: module
+  group: backend
+  description: 'Run sources from config.runs (pviz-jsonl for now): run list and summaries, link to components (runs glob / meta.experiment), columnar metric series with server-side downsampling.'
+  files:
+  - src/runs.rs
+  origin: cs-0006
+- id: run_charts
+  label: Run charts
+  kind: module
+  group: frontend
+  description: 'uPlot wrapper and the Runs section of the component panel: one chart per metric, linked runs overlaid, clickable legend.'
+  files:
+  - frontend/src/MetricChart.tsx
+  - frontend/src/RunsSection.tsx
+  origin: cs-0006
 edges:
 - from: cli
   to: project
@@ -205,6 +222,16 @@ edges:
 - from: ideas
   to: changeset
   label: diff / merge
+- from: server
+  to: runs
+  label: runs / metrics
+- from: mcp
+  to: runs
+  label: list_runs
+- from: runs
+  to: model
+- from: panels
+  to: run_charts
 groups:
 - id: backend
   label: Backend (Rust)
