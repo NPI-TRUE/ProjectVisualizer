@@ -229,6 +229,10 @@ coming next.
 - **Spacing**: the layout leaves room for edge labels and picks the orientation (horizontal or
   vertical) that best fits the window. If the diagram is still too cramped, increase
   `ui.spacing` in `config.yaml` (default `1`, from `0.5` to `3`; e.g. `spacing: 1.5`).
+- **Search a file** (magnifier at the top right, or `/`): type part of a file name or path
+  (several words must all match); `↑`/`↓` and `Enter`, or a click, zoom on the box that
+  contains the file, highlighted for a moment, and open its details. A file in a collapsed
+  group expands the group.
 - **Click a box**: description, linked files (preview and "Open" in the editor), recent
   activity on its files, incoming and outgoing edges, charts of its runs (see above). Files linked with a `symbol` open at its
   line.

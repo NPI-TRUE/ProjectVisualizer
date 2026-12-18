@@ -1,0 +1,22 @@
+id: cs-0008
+title: File search with zoom on its box
+note: The user asked to search a file by name and, once found, zoom on the box that contains it. New frontend/src/FileSearch.tsx in the canvas component.
+origin: chat
+author: claude-code
+status: done
+created: 2026-12-18T17:40:43Z
+updated: 2026-12-18T17:43:30Z
+review:
+  decision: approve
+  at: 2026-12-18T17:41:27Z
+operations:
+- op: modify_component
+  id: canvas
+  set:
+    description: Main app. Renders the diagram, live activity glow, persists moved boxes and sketches, welcome screen, file search that zooms on the box containing the file.
+    files:
+    - frontend/src/main.tsx
+    - frontend/src/App.tsx
+    - frontend/src/FileSearch.tsx
+    - frontend/src/Logo.tsx
+    - frontend/src/styles.css

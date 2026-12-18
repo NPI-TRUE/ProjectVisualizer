@@ -37,6 +37,7 @@ import { CanvasProposalDialog, draftFromSelection, type CanvasDraft } from "./Ca
 import { IdeasPanel } from "./IdeasPanel";
 import { ForkComponentPanel } from "./ForkEditor";
 import { Logo } from "./Logo";
+import { FileSearch } from "./FileSearch";
 import "./styles.css";
 
 const PERSIST_DELAY_MS = 500;
@@ -45,6 +46,8 @@ const PANEL_SPACE = 392;
 /** How long a box glows after one of its files changed. */
 const GLOW_MS = 5000;
 const MAX_ACTIVITY = 300;
+/** How long the box found with the search stays highlighted. */
+const FLASH_MS = 1500;
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
@@ -105,6 +108,8 @@ export default function App() {
   // Live activity: component id → time (ms) until which its box glows.
   const activeRef = useRef<Map<string, number>>(new Map());
   const glowTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  // Box found with the search: its key and until when (ms) it stays highlighted.
+  const flashRef = useRef<{ key: string; until: number } | null>(null);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -113,6 +118,12 @@ export default function App() {
 
   /** Boxes to light up: active components, or the collapsed group hiding them. */
   const glowKeys = () => new Set([...activeRef.current.keys()].map((id) => hiddenRef.current[id] ?? id));
+
+  /** Halos to draw now: live activity and the box just found with the search. */
+  const haloElements = (boxes: Record<string, Box>) => {
+    if (flashRef.current && flashRef.current.until <= Date.now()) flashRef.current = null;
+    return activityElements(boxes, glowKeys(), flashRef.current?.key);
+  };
 
   /** Rebuilds the generated diagram; sketches come from the server or from the current scene. */
   const render = useCallback(
@@ -154,7 +165,7 @@ export default function App() {
         generated.filter((e) => e.type === "text").map((e) => [e.id, (e as { originalText: string }).originalText]),
       );
 
-      const glow = activityElements(boxes, glowKeys());
+      const glow = haloElements(boxes);
       excalidraw.updateScene({
         elements: [...glow, ...generated, ...sketches],
         captureUpdate: CaptureUpdateAction.NEVER,
@@ -182,13 +193,13 @@ export default function App() {
     for (const [id, until] of activeRef.current) if (until <= now) activeRef.current.delete(id);
     const rest = excalidraw.getSceneElements().filter((e) => !isActivityElement(e));
     excalidraw.updateScene({
-      elements: [...activityElements(boxesRef.current, glowKeys()), ...rest],
+      elements: [...haloElements(boxesRef.current), ...rest],
       captureUpdate: CaptureUpdateAction.NEVER,
     });
-    if (activeRef.current.size) {
-      const next = Math.min(...activeRef.current.values()) - now;
-      glowTimerRef.current = setTimeout(refreshGlow, Math.max(50, next));
-    }
+    // Next change: the end of an activity glow or of the search highlight.
+    const deadlines = [...activeRef.current.values()];
+    if (flashRef.current) deadlines.push(flashRef.current.until);
+    if (deadlines.length) glowTimerRef.current = setTimeout(refreshGlow, Math.max(50, Math.min(...deadlines) - now));
   }, [excalidraw]);
 
   useEffect(() => () => clearTimeout(glowTimerRef.current), []);
@@ -405,7 +416,7 @@ export default function App() {
         if (gid) await setCollapsed([gid], false, false);
       }
       const el = excalidraw.getSceneElements().find((e) => e.id === componentElementId(cid));
-      if (!el) return;
+      if (!el) return false;
       // Only bring the box into view and show its details: selecting it on the canvas would
       // open Excalidraw's style panel (colors, stroke...) and switch to the selection tool.
       excalidraw.updateScene({ appState: { selectedElementIds: {} }, captureUpdate: CaptureUpdateAction.NEVER });
@@ -419,8 +430,18 @@ export default function App() {
         animate: true,
         canvasOffsets: { top: 72, bottom: 72, right: PANEL_SPACE, left: ideasPanelRef.current ? PANEL_SPACE : 0 },
       });
+      return true;
     },
     [excalidraw, setCollapsed, openComponent],
+  );
+
+  /** Highlights a box for a moment, to spot it right away. */
+  const flashComponent = useCallback(
+    (cid: string) => {
+      flashRef.current = { key: hiddenRef.current[cid] ?? cid, until: Date.now() + FLASH_MS };
+      refreshGlow();
+    },
+    [refreshGlow],
   );
 
   // Clicks without drag, with the selection or the hand tool: the header of a group
@@ -692,6 +713,16 @@ export default function App() {
                 >
                   Add drawing to idea
                 </button>
+              )}
+              {project.initialized && shownView && shownView.architecture.components.length > 0 && (
+                <FileSearch
+                  project={project}
+                  components={shownView.architecture.components}
+                  onPick={async (cid) => {
+                    setShowProposals(false);
+                    if (await selectComponent(cid)) flashComponent(cid);
+                  }}
+                />
               )}
               {project.initialized && (
                 <button

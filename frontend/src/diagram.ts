@@ -554,32 +554,49 @@ export async function buildDiagram(view: Overlay, layout: Layout, config: Config
 
 const GLOW_PAD = 10;
 
+/** Halo around a box: locked and not part of the diagram, so it can change without a new layout. */
+function haloSkeleton(
+  id: string,
+  key: string,
+  b: Box,
+  style: { fill: string; stroke: string; opacity: number },
+): ExcalidrawElementSkeleton {
+  return {
+    type: b.shape,
+    id,
+    x: b.x - GLOW_PAD,
+    y: b.y - GLOW_PAD,
+    width: b.width + GLOW_PAD * 2,
+    height: b.height + GLOW_PAD * 2,
+    backgroundColor: style.fill,
+    fillStyle: "solid",
+    strokeColor: style.stroke,
+    strokeWidth: 2,
+    roughness: 0,
+    opacity: style.opacity,
+    roundness: b.shape === "rectangle" ? { type: 3 } : null,
+    locked: true,
+    customData: { pviz: { type: "activity", id: key } },
+  };
+}
+
 /**
- * Halo behind the boxes whose files were just changed (live activity). Locked and not
- * part of the diagram: kept separately so it can change without a new layout.
+ * Halos behind the boxes whose files were just changed (live activity), plus the one of
+ * the box just found with the search (`flash`: its key).
  */
-export function activityElements(boxes: Record<string, Box>, active: Iterable<string>): ExcalidrawElement[] {
+export function activityElements(
+  boxes: Record<string, Box>,
+  active: Iterable<string>,
+  flash?: string | null,
+): ExcalidrawElement[] {
   const skeletons: ExcalidrawElementSkeleton[] = [];
   for (const id of active) {
     const b = boxes[id];
-    if (!b) continue;
-    skeletons.push({
-      type: b.shape,
-      id: activityId(id),
-      x: b.x - GLOW_PAD,
-      y: b.y - GLOW_PAD,
-      width: b.width + GLOW_PAD * 2,
-      height: b.height + GLOW_PAD * 2,
-      backgroundColor: "#ffd43b",
-      fillStyle: "solid",
-      strokeColor: "#fab005",
-      strokeWidth: 2,
-      roughness: 0,
-      opacity: 55,
-      roundness: b.shape === "rectangle" ? { type: 3 } : null,
-      locked: true,
-      customData: { pviz: { type: "activity", id } },
-    });
+    if (b) skeletons.push(haloSkeleton(activityId(id), id, b, { fill: "#ffd43b", stroke: "#fab005", opacity: 55 }));
+  }
+  const f = flash && boxes[flash];
+  if (flash && f) {
+    skeletons.push(haloSkeleton(activityId(`flash:${flash}`), flash, f, { fill: "#9775fa", stroke: "#6965db", opacity: 60 }));
   }
   return convertToExcalidrawElements(skeletons, { regenerateIds: false }) as ExcalidrawElement[];
 }

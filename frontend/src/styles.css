@@ -882,6 +882,12 @@ body,
   --pviz-idea-bg: #3b2a17;
 }
 
+/* The Ideas chip floats next to Excalidraw's menu button: make the grid of the top bar keep
+   room for it, or the toolbar slides under it in narrow windows. */
+.pviz-root .App-menu_top > *:first-child {
+  min-width: 116px;
+}
+
 .pviz-ideas-chip {
   position: absolute;
   top: 16px;
@@ -1559,4 +1565,116 @@ body,
 .pviz-run-cell span {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ---------- file search ---------- */
+
+.pviz-search-chip {
+  padding: 0 10px;
+}
+
+/* Excalidraw centers its toolbar in a grid with this area on the right: a change of width
+   would shift the toolbar. So the area is always as wide as the open box; in narrow windows,
+   where that space is missing, it is as wide as the chip and the open box covers part of the
+   toolbar while searching. */
+.pviz-search {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+  width: 240px;
+  height: 2.25rem;
+  font-family: var(--pviz-ui-font);
+}
+
+@media (max-width: 1399px) {
+  .pviz-search {
+    width: 2.25rem;
+  }
+}
+
+.pviz-search-box {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 10;
+  box-sizing: border-box;
+  width: 240px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 2.25rem;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--island-bg-color, var(--pviz-bg));
+  box-shadow: 0 0 0 2px var(--pviz-accent), var(--pviz-shadow);
+  color: var(--pviz-muted);
+}
+
+.pviz-root .pviz-search-box input {
+  all: unset;
+  border: none;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+  flex: 1;
+  min-width: 0;
+  color: var(--pviz-fg);
+  font-size: 0.9rem;
+}
+
+.pviz-search-results {
+  position: absolute;
+  top: calc(2.25rem + 6px);
+  right: 0;
+  width: 380px;
+  max-height: 60vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--pviz-bg);
+  color: var(--pviz-fg);
+  border-radius: 8px;
+  box-shadow: var(--pviz-shadow);
+  z-index: 10;
+  font-size: 0.85rem;
+}
+
+.pviz-search-results li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.pviz-search-results li.active {
+  background: var(--pviz-hover);
+}
+
+.pviz-search-results li.pviz-search-empty {
+  display: block;
+  cursor: default;
+  color: var(--pviz-muted);
+}
+
+.pviz-search-name {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pviz-search-dir,
+.pviz-search-component {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--pviz-muted);
+  font-size: 0.8rem;
+}
+
+.pviz-search-results li.active .pviz-search-component {
+  color: var(--pviz-accent);
 }
