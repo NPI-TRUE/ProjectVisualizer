@@ -103,6 +103,26 @@ export interface Changeset {
   sketch?: unknown[];
 }
 
+export type CommitState = { state: "uncommitted" } | { state: "committed"; sha: string };
+
+/** A file the commit of a completed changeset may include. */
+export interface CommitFile {
+  path: string;
+  /** git status porcelain code: " M", "A ", "??", " D"... */
+  code: string;
+  /** Pre-selected in the dialog. */
+  selected: boolean;
+  /** Already modified, with this same content, when the implementation started. */
+  before: boolean;
+}
+
+export interface CommitPlan {
+  message: string;
+  files: CommitFile[];
+  /** No baseline recorded: every changed file is pre-selected. */
+  no_baseline: boolean;
+}
+
 export interface Mark {
   state: "added" | "modified" | "removed";
   changeset: string;
@@ -183,6 +203,8 @@ export interface Snapshot {
   orphans: string[];
   diagnostics: Diagnostic[];
   changesets: Changeset[];
+  /** Git commit state of the completed changesets, keyed by id (absent: not a git repo or ignored). */
+  commits: Record<string, CommitState>;
   view: Overlay;
   ideas: Idea[];
   /** Current git branch (null: detached HEAD or not a git repo). */
@@ -297,6 +319,9 @@ export const api = {
     request<{ id: string }>("POST", "/api/changesets/canvas", body),
   review: (id: string, decision: "approve" | "reject", note?: string) =>
     request<Snapshot>("POST", `/api/changesets/${encodeURIComponent(id)}/review`, { decision, note }),
+  commitPlan: (id: string) => request<CommitPlan>("GET", `/api/changesets/${encodeURIComponent(id)}/commit`),
+  commit: (id: string, message: string, files: string[]) =>
+    request<{ sha: string }>("POST", `/api/changesets/${encodeURIComponent(id)}/commit`, { message, files }),
   ideas: {
     create: (title: string) => request<{ id: string }>("POST", "/api/ideas", { title }),
     update: (id: string, body: { title?: string; note?: string }) => request<void>("PUT", ideaUrl(id), body),

@@ -967,6 +967,7 @@ pub fn implement(root: &Path, idea: &mut Idea, author: &str, w: Writer) -> Resul
         operations,
         sketch: None,
         idea: Some(idea.meta.id.clone()),
+        baseline: None,
     };
     changeset::save(root, &cs)?;
 
@@ -1003,6 +1004,7 @@ pub fn promote(root: &Path, idea: &mut Idea, w: Writer) -> Result<Changeset> {
         operations,
         sketch: None,
         idea: Some(idea.meta.id.clone()),
+        baseline: None,
     };
     w(&changeset::path(root, &cs.id), serde_yaml::to_string(&cs)?.as_bytes())?;
     idea.meta.branch = None;
@@ -1109,6 +1111,7 @@ fn fork_view(idea: &Idea, main: &Architecture) -> Result<ForkView> {
         operations: changes.clone(),
         sketch: None,
         idea: Some(idea.meta.id.clone()),
+        baseline: None,
     };
     let (view, _) = changeset::overlay(&base, &[fake]);
     let up_to_date = to_value(&base) == to_value(main);

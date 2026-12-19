@@ -551,6 +551,7 @@ impl Server {
             operations: a.operations,
             sketch: None,
             idea: None,
+            baseline: None,
         };
         changeset::save(&self.root, &cs)?;
         let next = match mode {
@@ -637,6 +638,9 @@ impl Server {
                         ""
                     }
                 );
+            }
+            if target == Status::InProgress && from != Status::InProgress {
+                changeset::record_baseline(&self.root, &mut cs);
             }
             cs.status = target;
         }

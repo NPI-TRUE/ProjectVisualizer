@@ -46,6 +46,11 @@ pub struct Changeset {
     /// Proposals created from an idea (`.viz/ideas/`): its id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub idea: Option<String>,
+    /// Files that already had uncommitted changes when the implementation started (path →
+    /// git blob hash of their content, empty if deleted). The commit dialog leaves them out
+    /// unless they changed again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baseline: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -566,4 +571,221 @@ pub fn describe(op: &Operation) -> String {
         Operation::ModifyGroup { id, .. } => format!("~ group '{id}': label"),
         Operation::RemoveGroup { id } => format!("- group '{id}'"),
     }
+}
+
+// ---------------------------------------------------------------------------
+// git: baseline, commit state and commit of a completed proposal
+// ---------------------------------------------------------------------------
+
+/// Commit state of a completed changeset, derived from git.
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum CommitState {
+    /// Its `cs-NNNN.yaml` is untracked or modified: the work is not committed yet.
+    Uncommitted,
+    /// Short SHA of the last commit that touched its `cs-NNNN.yaml`.
+    Committed { sha: String },
+}
+
+/// Runs git in `root`. Ok(stdout) on success, Err(stderr) otherwise.
+fn git_raw(root: &Path, args: &[&str], stdin: Option<&str>) -> Result<String> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let mut child = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .arg("--literal-pathspecs")
+        .args(args)
+        .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .context("cannot run git")?;
+    if let (Some(input), Some(mut pipe)) = (stdin, child.stdin.take()) {
+        pipe.write_all(input.as_bytes())?;
+    }
+    let out = child.wait_with_output()?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        let msg = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        bail!("git {} failed: {}", args[0], if err.is_empty() { msg } else { err });
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Files with uncommitted changes under `root` (relative to it), with their two-letter
+/// porcelain code (` M`, `A `, `??`, ` D`...). `None` outside a git repo.
+pub fn dirty_files(root: &Path) -> Option<Vec<(String, String)>> {
+    dirty_files_in(root, ".")
+}
+
+/// [`dirty_files`] limited to `pathspec` (relative to `root`).
+fn dirty_files_in(root: &Path, pathspec: &str) -> Option<Vec<(String, String)>> {
+    // Porcelain paths are relative to the repository root, pathspecs to `root`.
+    let prefix = git_raw(root, &["rev-parse", "--show-prefix"], None).ok()?;
+    let prefix = prefix.trim_end_matches('\n');
+    let out = git_raw(
+        root,
+        &["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--", pathspec],
+        None,
+    )
+    .ok()?;
+    Some(
+        out.split('\0')
+            .filter(|e| e.len() > 3)
+            .filter_map(|e| {
+                let path = e[3..].strip_prefix(prefix)?;
+                Some((e[..2].to_string(), path.to_string()))
+            })
+            .collect(),
+    )
+}
+
+/// Git blob hashes of the current content of `paths` (empty string for missing files).
+fn content_hashes(root: &Path, paths: &[String]) -> BTreeMap<String, String> {
+    let existing: Vec<&String> = paths.iter().filter(|p| root.join(p).is_file()).collect();
+    let input: String = existing.iter().map(|p| format!("{p}\n")).collect();
+    let hashes = if existing.is_empty() {
+        String::new()
+    } else {
+        git_raw(root, &["hash-object", "--stdin-paths"], Some(&input)).unwrap_or_default()
+    };
+    let mut out: BTreeMap<String, String> = paths.iter().map(|p| (p.clone(), String::new())).collect();
+    for (p, h) in existing.iter().zip(hashes.lines()) {
+        out.insert((*p).clone(), h.to_string());
+    }
+    out
+}
+
+/// Records which files are already dirty when the implementation of `cs` starts.
+pub fn record_baseline(root: &Path, cs: &mut Changeset) {
+    if let Some(dirty) = dirty_files(root) {
+        // Always part of the commit: no need to remember them.
+        let own = [
+            format!("{}/{ARCHITECTURE_FILE}", project::VIZ_DIR),
+            format!("{}/{CHANGESETS_DIR}/{}.yaml", project::VIZ_DIR, cs.id),
+        ];
+        let paths: Vec<String> = dirty.into_iter().map(|(_, p)| p).filter(|p| !own.contains(p)).collect();
+        cs.baseline = Some(content_hashes(root, &paths));
+    }
+}
+
+/// Commit state of the completed changesets (missing: not a git repo, or ignored by git).
+pub fn commit_states(root: &Path, changesets: &[Changeset]) -> BTreeMap<String, CommitState> {
+    let mut out = BTreeMap::new();
+    let done: Vec<&Changeset> = changesets.iter().filter(|c| c.status == Status::Done).collect();
+    if done.is_empty() {
+        return out;
+    }
+    let dir = format!("{}/{CHANGESETS_DIR}", project::VIZ_DIR);
+    let Some(dirty) = dirty_files_in(root, &dir) else {
+        return out;
+    };
+    let rel = |id: &str| format!("{dir}/{id}.yaml");
+    let dirty: std::collections::HashSet<String> = dirty.into_iter().map(|(_, p)| p).collect();
+    // Newest first: the first commit listing a file is the last one that touched it.
+    let log = git_raw(
+        root,
+        &["log", "--max-count=2000", "--format=%x00%h", "--name-only", "--relative", "--", &dir],
+        None,
+    )
+    .unwrap_or_default();
+    let mut last_commit: BTreeMap<String, String> = BTreeMap::new();
+    for entry in log.split('\0').filter(|e| !e.trim().is_empty()) {
+        let mut lines = entry.lines();
+        let Some(sha) = lines.next() else { continue };
+        for f in lines.filter(|l| !l.is_empty()) {
+            last_commit.entry(f.to_string()).or_insert_with(|| sha.to_string());
+        }
+    }
+    for cs in done {
+        let file = rel(&cs.id);
+        if dirty.contains(&file) {
+            out.insert(cs.id.clone(), CommitState::Uncommitted);
+        } else if let Some(sha) = last_commit.get(&file) {
+            out.insert(cs.id.clone(), CommitState::Committed { sha: sha.clone() });
+        }
+    }
+    out
+}
+
+/// A file the commit of a changeset may include.
+#[derive(Debug, Clone, Serialize)]
+pub struct CommitFile {
+    pub path: String,
+    /// Porcelain code: ` M`, `A `, `??`, ` D`...
+    pub code: String,
+    /// Pre-selected in the dialog.
+    pub selected: bool,
+    /// Already modified, with this same content, when the implementation started.
+    pub before: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CommitPlan {
+    pub message: String,
+    pub files: Vec<CommitFile>,
+    /// The changeset has no baseline (implementation started without `in_progress`, or an
+    /// older pviz): every changed file is pre-selected.
+    pub no_baseline: bool,
+}
+
+/// Proposed message and files for the commit of a completed changeset.
+pub fn commit_plan(root: &Path, cs: &Changeset) -> Result<CommitPlan> {
+    if cs.status != Status::Done {
+        bail!("{} is {}: only completed proposals can be committed", cs.id, cs.status.label());
+    }
+    let dirty = dirty_files(root).ok_or_else(|| anyhow!("this project is not in a git repository"))?;
+    let always = [
+        format!("{}/{ARCHITECTURE_FILE}", project::VIZ_DIR),
+        format!("{}/{CHANGESETS_DIR}/{}.yaml", project::VIZ_DIR, cs.id),
+    ];
+    let paths: Vec<String> = dirty.iter().map(|(_, p)| p.clone()).collect();
+    let now = cs.baseline.as_ref().map(|_| content_hashes(root, &paths)).unwrap_or_default();
+    let files = dirty
+        .into_iter()
+        .map(|(code, path)| {
+            let before = cs
+                .baseline
+                .as_ref()
+                .and_then(|b| b.get(&path))
+                .is_some_and(|h| now.get(&path) == Some(h));
+            let selected = always.contains(&path) || !before;
+            CommitFile { path, code, selected, before }
+        })
+        .collect();
+
+    let mut message = cs.title.trim().to_string();
+    if let Some(note) = cs.note.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+        message.push_str("\n\n");
+        message.push_str(note);
+    }
+    message.push_str(&format!("\n\npviz: {}", cs.id));
+    Ok(CommitPlan { message, files, no_baseline: cs.baseline.is_none() })
+}
+
+/// Stages `files` and commits only them (whatever else is staged stays staged).
+/// Returns the short SHA of the new commit.
+pub fn commit(root: &Path, cs: &Changeset, message: &str, files: &[String]) -> Result<String> {
+    if cs.status != Status::Done {
+        bail!("{} is {}: only completed proposals can be committed", cs.id, cs.status.label());
+    }
+    if message.trim().is_empty() {
+        bail!("the commit message is empty");
+    }
+    if files.is_empty() {
+        bail!("no files selected");
+    }
+    let dirty = dirty_files(root).ok_or_else(|| anyhow!("this project is not in a git repository"))?;
+    let known: std::collections::HashSet<&str> = dirty.iter().map(|(_, p)| p.as_str()).collect();
+    if let Some(f) = files.iter().find(|f| !known.contains(f.as_str())) {
+        bail!("{f} has no uncommitted changes");
+    }
+    let mut add = vec!["add", "-A", "--"];
+    add.extend(files.iter().map(String::as_str));
+    git_raw(root, &add, None)?;
+    let mut commit = vec!["commit", "--quiet", "-F", "-", "--"];
+    commit.extend(files.iter().map(String::as_str));
+    git_raw(root, &commit, Some(message))?;
+    Ok(git_raw(root, &["rev-parse", "--short", "HEAD"], None)?.trim().to_string())
 }

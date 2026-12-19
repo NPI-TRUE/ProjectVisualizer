@@ -1678,3 +1678,83 @@ body,
 .pviz-search-results li.active .pviz-search-component {
   color: var(--pviz-accent);
 }
+
+/* ---------- commit dialog ---------- */
+
+.pviz-commit-dialog {
+  width: min(640px, 92vw);
+}
+.pviz-commit-dialog textarea {
+  font-family: "Cascadia", ui-monospace, monospace;
+  font-size: 0.85rem;
+}
+.pviz-commit-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 40vh;
+  overflow: auto;
+}
+.pviz-commit-files li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
+}
+.pviz-dialog-body .pviz-commit-files label {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 400;
+  min-width: 0;
+}
+.pviz-dialog-body .pviz-commit-files input {
+  width: auto;
+  flex: none;
+}
+.pviz-commit-files code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pviz-commit-files li.before code {
+  color: var(--pviz-muted);
+}
+.pviz-commit-code {
+  flex: none;
+  width: 4.5em;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #e8590c;
+}
+.pviz-commit-code.new,
+.pviz-commit-code.added {
+  color: #2f9e44;
+}
+.pviz-commit-code.deleted {
+  color: #e03131;
+}
+.pviz-commit-before {
+  flex: none;
+  font-size: 0.7rem;
+  color: var(--pviz-muted);
+  font-style: italic;
+}
+.pviz-commit-error {
+  white-space: pre-wrap;
+}
+.pviz-cs-commit {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pviz-sha {
+  font-size: 0.75rem;
+}
+.pviz-cs-commit .pviz-hint {
+  margin: 0;
+}

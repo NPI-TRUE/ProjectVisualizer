@@ -1,0 +1,27 @@
+id: cs-0010
+title: Commit button for completed proposals
+note: 'Completed changesets whose cs-NNNN.yaml is not committed yet stay in a "Ready to commit" section of the Proposals panel. The Commit button opens a dialog: editable message (title + note) and the changed files from git status, pre-selected unless they were already dirty (same hash) when the proposal went in_progress (baseline snapshot stored in the changeset). The server stages the selected files and commits; History shows the short SHA. No push.'
+origin: chat
+author: claude-code
+status: done
+created: 2026-12-19T10:55:29Z
+updated: 2026-12-19T10:59:29Z
+review:
+  decision: approve
+  at: 2026-12-19T10:55:43Z
+operations:
+- op: modify_component
+  id: changeset
+  set:
+    description: Proposals (cs-NNNN.yaml) — storage, validation, diff overlay for the UI, merge into architecture.yaml. Git baseline (dirty files) at in_progress, commit state and commit of a completed proposal.
+- op: modify_component
+  id: server
+  set:
+    description: axum server. REST API, WebSocket push, watcher on .viz/ and on the repo (live activity), canvas proposals, commit of completed proposals, embedded frontend.
+- op: modify_component
+  id: proposals_panel
+  set:
+    description: List of changesets with approve / reject and a comment for the agent; Ready to commit section with a commit dialog (message, files to include); commit SHA in the history.
+    files:
+    - frontend/src/ProposalsPanel.tsx
+    - frontend/src/CommitDialog.tsx

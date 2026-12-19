@@ -1,5 +1,6 @@
 import { useState } from "react";
-import type { Changeset, Operation, Snapshot } from "./api";
+import type { Changeset, CommitState, Operation, Snapshot } from "./api";
+import { CommitDialog } from "./CommitDialog";
 import { MARK_STYLE, STATUS_LABEL } from "./diagram";
 
 interface Props {
@@ -20,8 +21,13 @@ export function ProposalsPanel({ project, onClose, onSelectComponent, onReview }
   const all = [...project.changesets].reverse();
   const toReview = all.filter((c) => c.status === "pending" || c.status === "draft");
   const active = all.filter((c) => c.status === "approved" || c.status === "in_progress");
-  const history = all.filter((c) => c.status === "done" || c.status === "rejected");
+  const commits = project.commits ?? {};
+  const uncommitted = (c: Changeset) => c.status === "done" && commits[c.id]?.state === "uncommitted";
+  const toCommit = all.filter(uncommitted);
+  const history = all.filter((c) => (c.status === "done" && !uncommitted(c)) || c.status === "rejected");
   const approval = project.config?.approval ?? "always";
+  const [committing, setCommitting] = useState<Changeset | null>(null);
+  const [lastCommit, setLastCommit] = useState<{ id: string; sha: string } | null>(null);
 
   return (
     <aside className="pviz-panel">
@@ -59,6 +65,27 @@ export function ProposalsPanel({ project, onClose, onSelectComponent, onReview }
         </section>
       )}
 
+      {toCommit.length > 0 && (
+        <section>
+          <h3>Ready to commit</h3>
+          {toCommit.map((c) => (
+            <ChangesetCard
+              key={c.id}
+              cs={c}
+              onSelectComponent={onSelectComponent}
+              compact
+              onCommit={() => setCommitting(c)}
+            />
+          ))}
+        </section>
+      )}
+
+      {lastCommit && (
+        <p className="pviz-hint">
+          Committed <code>{lastCommit.id}</code> as <code>{lastCommit.sha}</code>.
+        </p>
+      )}
+
       {history.length > 0 && (
         <section>
           <details>
@@ -66,10 +93,21 @@ export function ProposalsPanel({ project, onClose, onSelectComponent, onReview }
               <h3>History ({history.length})</h3>
             </summary>
             {history.map((c) => (
-              <ChangesetCard key={c.id} cs={c} onSelectComponent={onSelectComponent} compact />
+              <ChangesetCard key={c.id} cs={c} onSelectComponent={onSelectComponent} compact commit={commits[c.id]} />
             ))}
           </details>
         </section>
+      )}
+
+      {committing && (
+        <CommitDialog
+          cs={committing}
+          onClose={() => setCommitting(null)}
+          onCommitted={(sha) => {
+            setLastCommit({ id: committing.id, sha });
+            setCommitting(null);
+          }}
+        />
       )}
     </aside>
   );
@@ -80,11 +118,16 @@ function ChangesetCard({
   onSelectComponent,
   onReview,
   compact,
+  onCommit,
+  commit,
 }: {
   cs: Changeset;
   onSelectComponent: (id: string) => void;
   onReview?: Props["onReview"];
   compact?: boolean;
+  /** Completed but not committed: shows the Commit button. */
+  onCommit?: () => void;
+  commit?: CommitState;
 }) {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -114,6 +157,12 @@ function ChangesetCard({
               ? ` · ${cs.author}`
               : ""}
         {cs.created && ` · ${formatDate(cs.created)}`}
+        {commit?.state === "committed" && (
+          <>
+            {" · commit "}
+            <code className="pviz-sha">{commit.sha}</code>
+          </>
+        )}
       </div>
       {!compact && cs.note && <p className="pviz-cs-note">{cs.note}</p>}
       {cs.origin === "canvas" && cs.status === "draft" && (
@@ -135,6 +184,14 @@ function ChangesetCard({
         <p className="pviz-cs-review">
           {cs.review.decision === "approve" ? "Approved" : "Rejected"}: “{cs.review.note}”
         </p>
+      )}
+      {onCommit && (
+        <div className="pviz-cs-commit">
+          <button className="pviz-button primary" onClick={onCommit}>
+            Commit…
+          </button>
+          <span className="pviz-hint">Implemented, not committed yet.</span>
+        </div>
       )}
       {onReview && (
         <div className="pviz-cs-actions">

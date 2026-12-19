@@ -206,6 +206,7 @@ pub async fn serve(root: PathBuf, opts: ServeOptions) -> Result<()> {
         .route("/api/sketches", put(put_sketches))
         .route("/api/changesets/{id}/review", post(post_review))
         .route("/api/changesets/canvas", post(post_canvas_proposal))
+        .route("/api/changesets/{id}/commit", get(get_commit_plan).post(post_commit))
         .route("/api/ideas", post(post_idea))
         .route("/api/ideas/{id}", put(put_idea).delete(delete_idea))
         .route("/api/ideas/{id}/architecture", put(put_idea_architecture))
@@ -359,7 +360,8 @@ fn spawn_watcher(state: Shared, root: PathBuf) -> Result<()> {
                     changed.insert("all");
                     continue;
                 }
-                if path == git.join("HEAD") {
+                // HEAD: branch switched; COMMIT_EDITMSG: a new commit (commit state of proposals).
+                if path == git.join("HEAD") || path == git.join("COMMIT_EDITMSG") {
                     changed.insert("git");
                     continue;
                 }
@@ -577,11 +579,8 @@ async fn post_review(
     axum::extract::Path(id): axum::extract::Path<String>,
     Json(req): Json<ReviewRequest>,
 ) -> ApiResult<Json<Arc<Snapshot>>> {
-    if !id.starts_with("cs-") || id.contains(['/', '\\', '.']) {
-        return Err(bad_request("invalid id"));
-    }
     let root = state.root();
-    let mut cs = changeset::load(&root, &id).map_err(|e| ApiError(StatusCode::NOT_FOUND, format!("{e:#}")))?;
+    let mut cs = load_changeset(&root, &id)?;
     if !matches!(cs.status, Status::Pending | Status::Draft) {
         return Err(bad_request(format!("{id} is {}: it is not awaiting approval", cs.status.label())));
     }
@@ -600,6 +599,50 @@ async fn post_review(
     let snap = state.reload();
     state.broadcast(&["changesets"], &snap);
     Ok(Json(snap))
+}
+
+fn load_changeset(root: &Path, id: &str) -> ApiResult<Changeset> {
+    if !id.starts_with("cs-") || id.contains(['/', '\\', '.']) {
+        return Err(bad_request("invalid id"));
+    }
+    changeset::load(root, id).map_err(|e| ApiError(StatusCode::NOT_FOUND, format!("{e:#}")))
+}
+
+/// Proposed message and files for committing a completed changeset.
+async fn get_commit_plan(
+    State(state): State<Shared>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> ApiResult<Json<changeset::CommitPlan>> {
+    let root = state.root();
+    let cs = load_changeset(&root, &id)?;
+    let plan = tokio::task::spawn_blocking(move || changeset::commit_plan(&root, &cs))
+        .await
+        .map_err(|e| anyhow!(e))?
+        .map_err(|e| bad_request(format!("{e:#}")))?;
+    Ok(Json(plan))
+}
+
+#[derive(Deserialize)]
+struct CommitRequest {
+    message: String,
+    files: Vec<String>,
+}
+
+/// Commits the selected files of a completed changeset (no push).
+async fn post_commit(
+    State(state): State<Shared>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    Json(req): Json<CommitRequest>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let root = state.root();
+    let cs = load_changeset(&root, &id)?;
+    let sha = tokio::task::spawn_blocking(move || changeset::commit(&root, &cs, &req.message, &req.files))
+        .await
+        .map_err(|e| anyhow!(e))?
+        .map_err(|e| bad_request(format!("{e:#}")))?;
+    let snap = state.reload();
+    state.broadcast(&["git"], &snap);
+    Ok(Json(serde_json::json!({ "sha": sha })))
 }
 
 #[derive(Deserialize)]
@@ -649,6 +692,7 @@ async fn post_canvas_proposal(
         operations: req.operations,
         sketch: Some(req.elements),
         idea: None,
+        baseline: None,
     };
     let yaml = serde_yaml::to_string(&cs).map_err(|e| anyhow!(e))?;
     state.write_own(&changeset::path(&root, &cs.id), yaml.as_bytes())?;

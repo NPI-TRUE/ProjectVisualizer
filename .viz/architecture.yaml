@@ -28,14 +28,14 @@ components:
   label: HTTP / WebSocket server
   kind: service
   group: backend
-  description: axum server. REST API, WebSocket push, watcher on .viz/ and on the repo (live activity), canvas proposals, embedded frontend.
+  description: axum server. REST API, WebSocket push, watcher on .viz/ and on the repo (live activity), canvas proposals, commit of completed proposals, embedded frontend.
   files:
   - src/server.rs
 - id: changeset
   label: Changesets
   kind: module
   group: backend
-  description: Proposals (cs-NNNN.yaml) — storage, validation, diff overlay for the UI, merge into architecture.yaml.
+  description: Proposals (cs-NNNN.yaml) — storage, validation, diff overlay for the UI, merge into architecture.yaml. Git baseline (dirty files) at in_progress, commit state and commit of a completed proposal.
   files:
   - src/changeset.rs
 - id: mcp
@@ -98,9 +98,10 @@ components:
   label: Proposals panel
   kind: module
   group: frontend
-  description: List of changesets with approve / reject and a comment for the agent.
+  description: List of changesets with approve / reject and a comment for the agent; Ready to commit section with a commit dialog (message, files to include); commit SHA in the history.
   files:
   - frontend/src/ProposalsPanel.tsx
+  - frontend/src/CommitDialog.tsx
 - id: symbols
   label: Symbol index
   kind: module

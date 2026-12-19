@@ -259,6 +259,8 @@ pub struct Snapshot {
     pub diagnostics: Vec<Diagnostic>,
     /// All changesets, sorted by id.
     pub changesets: Vec<Changeset>,
+    /// Git commit state of the completed changesets, keyed by id.
+    pub commits: BTreeMap<String, changeset::CommitState>,
     /// Architecture with the open changesets applied, plus diff marks.
     pub view: Overlay,
     /// The user's ideas (`.viz/ideas/`), with their forks.
@@ -360,6 +362,7 @@ impl Loader {
                 orphans: Vec::new(),
                 diagnostics,
                 changesets: Vec::new(),
+                commits: BTreeMap::new(),
                 view: Overlay::default(),
                 ideas: Vec::new(),
                 branch: None,
@@ -398,6 +401,7 @@ impl Loader {
             ));
         }
 
+        let commits = changeset::commit_states(root, &changesets);
         let branch = crate::ideas::current_branch(root);
         let ideas = crate::ideas::views(root, &architecture, &changesets, branch.as_deref(), &mut diagnostics);
 
@@ -434,6 +438,7 @@ impl Loader {
             orphans,
             diagnostics,
             changesets,
+            commits,
             view,
             ideas,
             branch,
