@@ -72,6 +72,16 @@
         "string",
         "null"
       ]
+    },
+    "baseline": {
+      "description": "Files that already had uncommitted changes when the implementation started (path →\ngit blob hash of their content, empty if deleted). The commit dialog leaves them out\nunless they changed again.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": {
+        "type": "string"
+      }
     }
   },
   "required": [

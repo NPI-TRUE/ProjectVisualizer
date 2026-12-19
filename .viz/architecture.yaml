@@ -98,7 +98,7 @@ components:
   label: Proposals panel
   kind: module
   group: frontend
-  description: List of changesets with approve / reject and a comment for the agent; Ready to commit section with a commit dialog (message, files to include); commit SHA in the history.
+  description: List of changesets with approve / reject and a comment for the agent; Ready to commit section with a commit dialog (message, files to include) and cards that can be hidden / shown again (localStorage); commit SHA in the history.
   files:
   - frontend/src/ProposalsPanel.tsx
   - frontend/src/CommitDialog.tsx

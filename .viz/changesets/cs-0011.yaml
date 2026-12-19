@@ -1,0 +1,16 @@
+id: cs-0011
+title: Hide cards in Ready to commit
+note: 'Each card in "Ready to commit" gets a Hide button. Hidden ids are stored in the browser''s localStorage (per project root), not in the changeset files. The section shows "N hidden · Show": shown hidden cards are faded with an Unhide button. Committing a hidden proposal still moves it to the history.'
+origin: chat
+author: claude-code
+status: done
+created: 2026-12-19T11:21:11Z
+updated: 2026-12-19T11:22:08Z
+review:
+  decision: approve
+  at: 2026-12-19T11:21:32Z
+operations:
+- op: modify_component
+  id: proposals_panel
+  set:
+    description: List of changesets with approve / reject and a comment for the agent; Ready to commit section with a commit dialog (message, files to include) and cards that can be hidden / shown again (localStorage); commit SHA in the history.

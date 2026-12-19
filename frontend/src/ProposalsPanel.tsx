@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Changeset, CommitState, Operation, Snapshot } from "./api";
 import { CommitDialog } from "./CommitDialog";
 import { MARK_STYLE, STATUS_LABEL } from "./diagram";
@@ -16,6 +16,37 @@ const APPROVAL_LABEL = {
   never: "Proposals are approved automatically.",
 } as const;
 
+/**
+ * Ids of the "Ready to commit" cards the user hid. A view preference, so it lives in the
+ * browser (per project root), not in the changeset files that end up in git.
+ */
+function useHiddenCommits(root: string) {
+  const key = `pviz:hidden-commits:${root}`;
+  const read = useCallback((): Set<string> => {
+    try {
+      const v: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+      return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+    } catch {
+      return new Set();
+    }
+  }, [key]);
+  const [hidden, setHidden] = useState<Set<string>>(read);
+  useEffect(() => setHidden(read()), [read]);
+  const save = useCallback(
+    (next: Set<string>) => {
+      setHidden(next);
+      try {
+        if (next.size) localStorage.setItem(key, JSON.stringify([...next]));
+        else localStorage.removeItem(key);
+      } catch {
+        /* storage unavailable: hidden for this session only */
+      }
+    },
+    [key],
+  );
+  return [hidden, save] as const;
+}
+
 /** Right sidebar listing the changesets, with approve / reject. */
 export function ProposalsPanel({ project, onClose, onSelectComponent, onReview }: Props) {
   const all = [...project.changesets].reverse();
@@ -28,6 +59,21 @@ export function ProposalsPanel({ project, onClose, onSelectComponent, onReview }
   const approval = project.config?.approval ?? "always";
   const [committing, setCommitting] = useState<Changeset | null>(null);
   const [lastCommit, setLastCommit] = useState<{ id: string; sha: string } | null>(null);
+  const [hidden, setHidden] = useHiddenCommits(project.root);
+  const [showHidden, setShowHidden] = useState(false);
+  const hiddenCount = toCommit.filter((c) => hidden.has(c.id)).length;
+  const setCardHidden = (id: string, hide: boolean) => {
+    const next = new Set(hidden);
+    if (hide) next.add(id);
+    else next.delete(id);
+    setHidden(next);
+  };
+
+  // Forget hidden ids once their proposal is committed: they are in the history now.
+  useEffect(() => {
+    const committed = [...hidden].filter((id) => commits[id]?.state === "committed");
+    if (committed.length) setHidden(new Set([...hidden].filter((id) => !committed.includes(id))));
+  }, [hidden, commits, setHidden]);
 
   return (
     <aside className="pviz-panel">
@@ -68,15 +114,27 @@ export function ProposalsPanel({ project, onClose, onSelectComponent, onReview }
       {toCommit.length > 0 && (
         <section>
           <h3>Ready to commit</h3>
-          {toCommit.map((c) => (
-            <ChangesetCard
-              key={c.id}
-              cs={c}
-              onSelectComponent={onSelectComponent}
-              compact
-              onCommit={() => setCommitting(c)}
-            />
-          ))}
+          {toCommit
+            .filter((c) => showHidden || !hidden.has(c.id))
+            .map((c) => (
+              <ChangesetCard
+                key={c.id}
+                cs={c}
+                onSelectComponent={onSelectComponent}
+                compact
+                onCommit={() => setCommitting(c)}
+                hidden={hidden.has(c.id)}
+                onToggleHidden={() => setCardHidden(c.id, !hidden.has(c.id))}
+              />
+            ))}
+          {hiddenCount > 0 && (
+            <p className="pviz-hint">
+              {hiddenCount} hidden ·{" "}
+              <button className="pviz-link" onClick={() => setShowHidden((v) => !v)}>
+                {showHidden ? "Hide them" : "Show"}
+              </button>
+            </p>
+          )}
         </section>
       )}
 
@@ -120,6 +178,8 @@ function ChangesetCard({
   compact,
   onCommit,
   commit,
+  hidden,
+  onToggleHidden,
 }: {
   cs: Changeset;
   onSelectComponent: (id: string) => void;
@@ -128,6 +188,9 @@ function ChangesetCard({
   /** Completed but not committed: shows the Commit button. */
   onCommit?: () => void;
   commit?: CommitState;
+  /** Ready to commit, hidden by the user (shown only on request). */
+  hidden?: boolean;
+  onToggleHidden?: () => void;
 }) {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -142,7 +205,7 @@ function ChangesetCard({
   };
 
   return (
-    <div className={`pviz-cs status-${cs.status}`}>
+    <div className={`pviz-cs status-${cs.status}${hidden ? " hidden-card" : ""}`}>
       <div className="pviz-cs-head">
         <span className="pviz-cs-title">{cs.title}</span>
         <span className={`pviz-status status-${cs.status}`}>{STATUS_LABEL[cs.status]}</span>
@@ -191,6 +254,15 @@ function ChangesetCard({
             Commit…
           </button>
           <span className="pviz-hint">Implemented, not committed yet.</span>
+          {onToggleHidden && (
+            <button
+              className="pviz-button pviz-cs-hide"
+              onClick={onToggleHidden}
+              title={hidden ? "Show this card again" : "Hide this card (you can show it again below)"}
+            >
+              {hidden ? "Unhide" : "Hide"}
+            </button>
+          )}
         </div>
       )}
       {onReview && (

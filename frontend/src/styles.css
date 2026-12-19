@@ -1758,3 +1758,10 @@ body,
 .pviz-cs-commit .pviz-hint {
   margin: 0;
 }
+.pviz-cs.hidden-card {
+  opacity: 0.55;
+  border-style: dashed;
+}
+.pviz-cs-hide {
+  margin-left: auto;
+}

@@ -756,12 +756,21 @@ pub fn commit_plan(root: &Path, cs: &Changeset) -> Result<CommitPlan> {
         .collect();
 
     let mut message = cs.title.trim().to_string();
-    if let Some(note) = cs.note.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+    if let Some(summary) = cs.note.as_deref().map(first_sentence).filter(|n| !n.is_empty()) {
         message.push_str("\n\n");
-        message.push_str(note);
+        message.push_str(summary);
     }
-    message.push_str(&format!("\n\npviz: {}", cs.id));
     Ok(CommitPlan { message, files, no_baseline: cs.baseline.is_none() })
+}
+
+/// First sentence (or first line) of a note: a concise commit message body.
+fn first_sentence(note: &str) -> &str {
+    let note = note.trim();
+    let line = note.split('\n').next().unwrap_or(note).trim_end();
+    match line.find(". ") {
+        Some(i) => &line[..=i],
+        None => line,
+    }
 }
 
 /// Stages `files` and commits only them (whatever else is staged stays staged).

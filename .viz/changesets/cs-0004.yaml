@@ -1,0 +1,30 @@
+id: cs-0004
+title: Test proposal (do not implement)
+note: 'Test proposal to try clicking components from the Proposals panel. Nothing will be implemented: reject it when you are done.'
+origin: chat
+author: claude-code
+status: rejected
+created: 2026-12-17T14:14:15Z
+updated: 2026-12-17T14:15:44Z
+review:
+  decision: reject
+  at: 2026-12-17T14:15:44Z
+operations:
+- op: add_component
+  component:
+    id: test_cache
+    label: Test cache
+    kind: module
+    group: backend
+    description: Fake component for testing the Proposals panel.
+    files:
+    - src/test_cache.rs
+- op: add_edge
+  edge:
+    from: test_cache
+    to: server
+    label: test
+- op: modify_component
+  id: ideas
+  set:
+    description: Ideas in .viz/ideas/ (modified by the test proposal).

@@ -1,0 +1,30 @@
+id: cs-0005
+title: Test proposal 2 (do not implement)
+note: 'Second test proposal to try zooming onto components from the Proposals panel. Nothing will be implemented: reject it when you are done.'
+origin: chat
+author: claude-code
+status: rejected
+created: 2026-12-17T14:17:00Z
+updated: 2026-12-17T14:17:36Z
+review:
+  decision: reject
+  at: 2026-12-17T14:17:36Z
+operations:
+- op: add_component
+  component:
+    id: test_cache
+    label: Test cache
+    kind: module
+    group: backend
+    description: Fake component for testing the Proposals panel.
+    files:
+    - src/test_cache.rs
+- op: add_edge
+  edge:
+    from: test_cache
+    to: server
+    label: test
+- op: modify_component
+  id: ideas_panel
+  set:
+    description: Left sidebar with the ideas (modified by the test proposal).
