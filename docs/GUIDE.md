@@ -48,6 +48,10 @@ pviz                                   # starts the UI and opens the browser
 
 `pviz` finds the root by walking up from the current folder to `.viz/` or `.git`.
 If an instance is already running for that repo, it opens that one instead of starting another.
+Several projects can be open at the same time: each instance takes its own port (4747, 4748,
+...) and the browser tab title (`pviz · <project>`) tells them apart. The running instance is
+recognized by asking it which project it serves (`GET /api/info`), so a stale `.server.json`
+left by a killed instance never redirects you to another project's UI.
 
 ## The `.viz/` folder
 

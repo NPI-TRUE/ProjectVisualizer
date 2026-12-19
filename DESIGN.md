@@ -44,7 +44,9 @@ Principles:
   and updates the UI. This avoids IPC and works even when the UI is not open.
 - **One instance per repo**: `pviz serve` is launched in the repo root, picks a free port and
   writes it to `.viz/.server.json` (ignored by git), so that `pviz` and the agent know at which
-  URL the UI lives. More repos = more independent instances.
+  URL the UI lives; the instance confirms it with `GET /api/info` (its root), so a stale file
+  whose port was reused by another repo's instance is ignored. More repos = more independent
+  instances.
 - The frontend is built and embedded in the binary (`rust-embed`): a single executable to install.
 - Optional desktop packaging in the future with **Tauri**, without rewriting the frontend.
 

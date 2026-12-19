@@ -116,12 +116,47 @@ struct ServerInfo {
 }
 
 /// Returns the URL of an already running instance for this root, if any.
+///
+/// `.server.json` can be stale (e.g. the server was killed) and its port reused by the pviz
+/// of another project: the instance listening there must confirm it serves this root.
 pub fn running_instance(root: &Path) -> Option<String> {
     let text = std::fs::read_to_string(project::viz_file(root, project::SERVER_FILE)).ok()?;
     let info: ServerInfo = serde_json::from_str(&text).ok()?;
-    let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, info.port));
-    TcpStream::connect_timeout(&addr, Duration::from_millis(300)).ok()?;
-    Some(info.url)
+    let served = served_root(info.port)?;
+    let same = |a: &Path, b: &Path| match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    };
+    same(&served, root).then_some(info.url)
+}
+
+/// Asks the pviz listening on `port` which project it serves (`GET /api/info`).
+fn served_root(port: u16) -> Option<PathBuf> {
+    use std::io::{Read, Write};
+    let timeout = Duration::from_millis(500);
+    let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(300)).ok()?;
+    stream.set_read_timeout(Some(timeout)).ok()?;
+    stream.set_write_timeout(Some(timeout)).ok()?;
+    stream
+        .write_all(b"GET /api/info HTTP/1.0\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+        .ok()?;
+    let mut response = Vec::new();
+    stream.take(64 * 1024).read_to_end(&mut response).ok()?;
+    let response = String::from_utf8(response).ok()?;
+    let (head, body) = response.split_once("\r\n\r\n")?;
+    if !head.starts_with("HTTP/1.1 200") && !head.starts_with("HTTP/1.0 200") {
+        return None;
+    }
+    let info: InstanceInfo = serde_json::from_str(body).ok()?;
+    Some(info.root)
+}
+
+/// Identity of a running server, returned by `GET /api/info`.
+#[derive(Serialize, Deserialize)]
+struct InstanceInfo {
+    root: PathBuf,
+    pid: u32,
 }
 
 pub async fn serve(root: PathBuf, opts: ServeOptions) -> Result<()> {
@@ -154,6 +189,7 @@ pub async fn serve(root: PathBuf, opts: ServeOptions) -> Result<()> {
     spawn_watcher(state.clone(), root.clone())?;
 
     let app = Router::new()
+        .route("/api/info", get(get_info))
         .route("/api/project", get(get_project))
         .route("/api/init", post(post_init))
         .route("/api/layout", put(put_layout))
@@ -186,7 +222,7 @@ pub async fn serve(root: PathBuf, opts: ServeOptions) -> Result<()> {
         .with_graceful_shutdown(shutdown_signal())
         .await?;
 
-    let _ = std::fs::remove_file(project::viz_file(&root, project::SERVER_FILE));
+    remove_server_file(&root);
     println!("\npviz stopped.");
     Ok(())
 }
@@ -238,6 +274,18 @@ fn write_server_file(root: &Path, port: u16, url: &str) {
     };
     if let Ok(json) = serde_json::to_vec_pretty(&info) {
         let _ = project::write_atomic(&project::viz_file(root, project::SERVER_FILE), &json);
+    }
+}
+
+/// Removes `.server.json`, unless another instance has rewritten it in the meantime.
+fn remove_server_file(root: &Path) {
+    let path = project::viz_file(root, project::SERVER_FILE);
+    let ours = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<ServerInfo>(&t).ok())
+        .is_some_and(|i| i.pid == std::process::id());
+    if ours {
+        let _ = std::fs::remove_file(path);
     }
 }
 
@@ -467,6 +515,13 @@ impl From<anyhow::Error> for ApiError {
 
 fn bad_request(msg: impl Into<String>) -> ApiError {
     ApiError(StatusCode::BAD_REQUEST, msg.into())
+}
+
+async fn get_info(State(state): State<Shared>) -> Json<InstanceInfo> {
+    Json(InstanceInfo {
+        root: state.root(),
+        pid: std::process::id(),
+    })
 }
 
 async fn get_project(State(state): State<Shared>) -> Json<Arc<Snapshot>> {
