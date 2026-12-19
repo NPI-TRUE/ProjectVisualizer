@@ -248,7 +248,11 @@ If `wait_for_approval` times out, the agent stops and asks the user to approve i
 **Instruction files**: `pviz init` adds a section (between markers, so it can be updated without
 touching the rest) to `AGENTS.md`, read by Codex and Antigravity. For Claude Code, `CLAUDE.md`
 imports `@AGENTS.md`. Content: "propose the changeset before changing the code; declare the
-files of every component; run `check_consistency` at the end".
+files of every component; run `check_consistency` at the end". The trigger for a proposal is a
+mechanical gate (creating / deleting / renaming files, new modules, scripts, experiments, entry
+points, flags or data flows, even under an existing glob), not the agent's reading of
+"structural". The section and `.viz/schemas/` are refreshed to the installed pviz version when
+`pviz` / `pviz mcp` start, and on demand with `pviz update`.
 
 **`pviz check`**: a CLI that exits with an error when there are inconsistencies. Usable by any
 agent, from pre-commit or from CI.

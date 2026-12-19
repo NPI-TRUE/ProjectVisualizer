@@ -34,6 +34,12 @@ enum Cmd {
     Serve(ServeArgs),
     /// Create the `.viz/` folder in the current repo.
     Init(InitArgs),
+    /// Refresh what pviz generated in this repo (agent instructions in AGENTS.md / CLAUDE.md,
+    /// Claude Code hooks, .viz/schemas/) after installing a new pviz version.
+    Update {
+        #[arg(long)]
+        root: Option<PathBuf>,
+    },
     /// Register pviz with the installed agents (once per machine): afterwards just tell
     /// the agent "initialize pviz" in any repo.
     Setup {
@@ -189,6 +195,22 @@ async fn main() -> Result<()> {
                 println!("\nAgents launch `pviz mcp`: make sure `pviz` is in your PATH (cargo install --path .).");
             }
             println!("\nStart the UI with: pviz");
+            Ok(())
+        }
+        Some(Cmd::Update { root }) => {
+            let root = resolve_root(root)?;
+            if !project::viz_dir(&root).is_dir() {
+                anyhow::bail!("pviz is not initialized in {}: run `pviz init` first", root.display());
+            }
+            let changed = agents::sync(&root, true)?;
+            if changed.is_empty() {
+                println!("pviz files in {} are already up to date.", root.display());
+            } else {
+                println!("Updated in {}:", root.display());
+                for l in changed {
+                    println!("  · {l}");
+                }
+            }
             Ok(())
         }
         Some(Cmd::Mcp { root }) => {

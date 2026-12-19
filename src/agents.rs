@@ -22,12 +22,18 @@ edges) and the user sees it live as a diagram. The schema must always stay in sy
 code. Use the tools of the `pviz` MCP server.
 
 1. At the start of any work on the project structure, call `get_architecture`.
-2. **Before** changing the structure of the code (new modules or files, removed or renamed
-   components, new data flows, new experiments) call `propose_changeset` with the operations
-   on the schema. Every new component must list its `files`.
+2. **Proposal gate**: before you create, delete or rename any file, or add a new module, model,
+   script, experiment, entry point, CLI command or flag, or data flow, call `propose_changeset`
+   and complete step 3. Do not create or edit any file before that.
+   - This holds **even if** the new file is already matched by a glob of an existing component
+     or by `check.ignore`: then use `modify_component` to update that component's
+     `description` (or add a component), so the user can review the change in the diagram.
+   - Every new component must list its `files`.
+   - When in doubt, propose: an unnecessary proposal is cheap, unapproved code is not.
 3. Respect the approval mode reported by the tool: with `always`, call `wait_for_approval` and
-   do not write code until the proposal is approved; if it times out, stop and ask the user to
-   approve it in the pviz UI. If it is rejected, read the user's comment and do not implement it.
+   do not create or edit any file until the proposal is approved; if it times out, stop and ask
+   the user to approve it in the pviz UI. If it is rejected, read the user's comment and do not
+   implement it.
 4. When you start implementing: `update_changeset(status: "in_progress")`.
    When you are done: `complete_changeset`, then `check_consistency`, and fix any problems.
    Every source file must belong to a component: new files go in the `files` of the
@@ -47,13 +53,17 @@ code. Use the tools of the `pviz` MCP server.
    the component's `description`, not in labels. Prefer an overview (5–20 components, grouped
    with `groups`) over a list of every file. pviz computes the position of the boxes: do not
    write `.viz/layout.json`.
-8. Changes that do not alter the structure (bug fixes, refactoring inside a file) do not need
-   a proposal.
+8. **Only exception** (no proposal needed): edits inside existing files that create, delete or
+   rename no file and add or change no module, model, script, experiment, entry point or
+   interface (e.g. typo fixes, local bug fixes, formatting, internal refactoring).
 9. A reference like `pviz:<id>` in the user's message (copied with "Copy ref" in the pviz UI)
    names a component: read it with `get_component` (id `<id>`) before answering.
 
 If the `pviz` MCP server is not available, update `.viz/architecture.yaml` directly, following
 the schema in `.viz/schemas/architecture.schema.json`."#;
+
+/// Body of the pviz section of `CLAUDE.md`.
+const CLAUDE_IMPORT: &str = "pviz instructions (project architecture): @AGENTS.md";
 
 /// Maps the MCP `clientInfo.name` to one of [`AGENTS`].
 pub fn detect(client: &str) -> Option<&'static str> {
@@ -89,10 +99,7 @@ pub fn integrate(root: &Path, agents: &[String], project_mcp: bool) -> Result<Ve
     out.push("AGENTS.md: pviz instructions".into());
 
     if has("claude-code") {
-        upsert_section(
-            &root.join("CLAUDE.md"),
-            "pviz instructions (project architecture): @AGENTS.md",
-        )?;
+        upsert_section(&root.join("CLAUDE.md"), CLAUDE_IMPORT)?;
         out.push("CLAUDE.md: imports AGENTS.md".into());
 
         if project_mcp {
@@ -102,12 +109,7 @@ pub fn integrate(root: &Path, agents: &[String], project_mcp: bool) -> Result<Ve
             out.push(".mcp.json: pviz MCP server (Claude Code will ask you to approve it)".into());
         }
 
-        merge_json(&root.join(".claude/settings.json"), |v| {
-            // Stop: the whole schema must be consistent before finishing.
-            add_hook(v, "Stop", None);
-            // PostToolUse: flags a file that belongs to no component right after writing it.
-            add_hook(v, "PostToolUse", Some("Edit|MultiEdit|Write|NotebookEdit"));
-        })?;
+        merge_json(&root.join(".claude/settings.json"), add_claude_hooks)?;
         out.push(
             ".claude/settings.json: Stop and PostToolUse hooks → pviz check (active from the next session)"
                 .into(),
@@ -149,6 +151,13 @@ pub fn integrate(root: &Path, agents: &[String], project_mcp: bool) -> Result<Ve
     Ok(out)
 }
 
+fn add_claude_hooks(v: &mut Value) {
+    // Stop: the whole schema must be consistent before finishing.
+    add_hook(v, "Stop", None);
+    // PostToolUse: flags a file that belongs to no component right after writing it.
+    add_hook(v, "PostToolUse", Some("Edit|MultiEdit|Write|NotebookEdit"));
+}
+
 /// Adds `pviz check --hook` to a Claude Code hook event, unless already there.
 fn add_hook(settings: &mut Value, event: &str, matcher: Option<&str>) {
     let mut list = settings["hooks"][event].as_array().cloned().unwrap_or_default();
@@ -164,7 +173,8 @@ fn add_hook(settings: &mut Value, event: &str, matcher: Option<&str>) {
 }
 
 /// Inserts or replaces the pviz section (between markers) of a markdown file.
-fn upsert_section(path: &Path, body: &str) -> Result<()> {
+/// Returns whether the file changed.
+fn upsert_section(path: &Path, body: &str) -> Result<bool> {
     let section = format!("{START}\n{body}\n{END}");
     let current = fs::read_to_string(path).unwrap_or_default();
     let new = match (current.find(START), current.find(END)) {
@@ -174,20 +184,92 @@ fn upsert_section(path: &Path, body: &str) -> Result<()> {
         _ if current.trim().is_empty() => format!("{section}\n"),
         _ => format!("{}\n\n{section}\n", current.trim_end()),
     };
-    if new != current {
-        write_atomic(path, new.as_bytes())?;
+    if new == current {
+        return Ok(false);
     }
-    Ok(())
+    write_atomic(path, new.as_bytes())?;
+    Ok(true)
 }
 
-fn merge_json(path: &Path, f: impl FnOnce(&mut Value)) -> Result<()> {
-    let mut v: Value = match fs::read_to_string(path) {
-        Ok(t) if !t.trim().is_empty() => serde_json::from_str(&t)
+/// Whether a markdown file already contains a pviz section.
+fn has_section(path: &Path) -> bool {
+    fs::read_to_string(path).is_ok_and(|t| t.contains(START) && t.contains(END))
+}
+
+/// Edits a JSON file in place (creating it if missing). Returns whether it changed.
+fn merge_json(path: &Path, f: impl FnOnce(&mut Value)) -> Result<bool> {
+    let existing = fs::read_to_string(path).ok();
+    let mut v: Value = match &existing {
+        Some(t) if !t.trim().is_empty() => serde_json::from_str(t)
             .with_context(|| format!("{} is not valid JSON: leaving it untouched", path.display()))?,
         _ => json!({}),
     };
+    let before = v.clone();
     f(&mut v);
-    write_atomic(path, (serde_json::to_string_pretty(&v)? + "\n").as_bytes())
+    if existing.is_some() && v == before {
+        return Ok(false);
+    }
+    write_atomic(path, (serde_json::to_string_pretty(&v)? + "\n").as_bytes())?;
+    Ok(true)
+}
+
+// ---------------------------------------------------------------------------
+// refresh of existing projects (`pviz update`, and automatically at startup)
+// ---------------------------------------------------------------------------
+
+/// Brings the files pviz generated in an initialized project up to date with this pviz
+/// version: `.viz/schemas/` and the pviz sections of `AGENTS.md` / `CLAUDE.md`.
+///
+/// With `full` (`pviz update`) it also adds what is missing for the configured agents
+/// (sections, Claude Code hooks); otherwise (automatic sync at startup) it only refreshes
+/// what is already there. Returns the files it changed; empty if pviz is not initialized.
+pub fn sync(root: &Path, full: bool) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    if !crate::project::viz_file(root, crate::project::CONFIG_FILE).is_file() {
+        return Ok(out);
+    }
+
+    let schemas_dir = crate::project::viz_dir(root).join(crate::project::SCHEMAS_DIR);
+    let mut schemas_changed = false;
+    for (file, schema) in crate::schemas() {
+        let path = schemas_dir.join(file);
+        if fs::read_to_string(&path).ok().as_deref() != Some(schema.as_str()) {
+            write_atomic(&path, schema.as_bytes())?;
+            schemas_changed = true;
+        }
+    }
+    if schemas_changed {
+        out.push(format!(
+            "{}/{}/: JSON Schemas",
+            crate::project::VIZ_DIR,
+            crate::project::SCHEMAS_DIR
+        ));
+    }
+
+    let agents = crate::project::configured_agents(root);
+    let has = |name: &str| agents.iter().any(|a| a == name);
+
+    let agents_md = root.join("AGENTS.md");
+    if ((full && !agents.is_empty()) || has_section(&agents_md))
+        && upsert_section(&agents_md, INSTRUCTIONS)?
+    {
+        out.push("AGENTS.md: pviz instructions".into());
+    }
+
+    let claude_md = root.join("CLAUDE.md");
+    if ((full && has("claude-code")) || has_section(&claude_md))
+        && upsert_section(&claude_md, CLAUDE_IMPORT)?
+    {
+        out.push("CLAUDE.md: imports AGENTS.md".into());
+    }
+
+    if full && has("claude-code") {
+        let changed = merge_json(&root.join(".claude/settings.json"), add_claude_hooks)?;
+        if changed {
+            out.push(".claude/settings.json: Stop and PostToolUse hooks → pviz check".into());
+        }
+    }
+    Ok(out)
 }
 
 // ---------------------------------------------------------------------------

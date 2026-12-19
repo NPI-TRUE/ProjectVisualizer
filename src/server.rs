@@ -168,6 +168,16 @@ pub async fn serve(root: PathBuf, opts: ServeOptions) -> Result<()> {
         return Ok(());
     }
 
+    // Keep agent instructions and schemas in step with this pviz version.
+    match crate::agents::sync(&root, false) {
+        Ok(changed) => {
+            for l in changed {
+                println!("updated {l}");
+            }
+        }
+        Err(e) => eprintln!("pviz: could not refresh the agent instructions: {e:#}"),
+    }
+
     let listener = bind(opts.port).await?;
     let port = listener.local_addr()?.port();
     let url = format!("http://127.0.0.1:{port}");

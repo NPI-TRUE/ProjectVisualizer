@@ -6,7 +6,7 @@ components:
   label: CLI
   kind: module
   group: backend
-  description: Entry point. Subcommands serve (default), init and schema.
+  description: Entry point. Subcommands serve (default), init, update (refresh agent instructions and schemas), setup, mcp, check and schema.
   files:
   - path: src/main.rs
     symbol: main
@@ -42,14 +42,14 @@ components:
   label: MCP server
   kind: service
   group: backend
-  description: pviz mcp — JSON-RPC over stdio for agents (propose, wait for approval, complete, check, create / refine / implement ideas, runs). Also pviz check.
+  description: pviz mcp — JSON-RPC over stdio for agents (propose, wait for approval, complete, check, create / refine / implement ideas, runs). Syncs the agent instructions at startup. Also pviz check.
   files:
   - src/mcp.rs
 - id: agents
   label: Agent integration
   kind: module
   group: backend
-  description: pviz init --agents — AGENTS.md/CLAUDE.md instructions (changesets, ideas), MCP config, Claude Code Stop and PostToolUse hooks.
+  description: pviz init / pviz update — AGENTS.md/CLAUDE.md instructions (proposal gate, changesets, ideas), MCP config, Claude Code Stop and PostToolUse hooks. sync() refreshes them and .viz/schemas/ in existing projects; also run at startup by pviz mcp and pviz serve.
   files:
   - src/agents.rs
 - id: viz_files
@@ -189,9 +189,6 @@ edges:
 - from: cli
   to: mcp
   label: mcp / check
-- from: cli
-  to: agents
-  label: init
 - from: mcp
   to: changeset
   label: propose / complete
@@ -233,6 +230,15 @@ edges:
 - from: mcp
   to: ideas
   label: create / implement
+- from: cli
+  to: agents
+  label: init / update
+- from: mcp
+  to: agents
+  label: sync
+- from: server
+  to: agents
+  label: sync
 groups:
 - id: backend
   label: Backend (Rust)

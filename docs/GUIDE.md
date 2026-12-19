@@ -41,6 +41,7 @@ pviz                                   # starts the UI and opens the browser
 |---|---|
 | `pviz` / `pviz serve` | Starts the UI for the current repo (port 4747 or the first free one). Options: `--port`, `--no-open`, `--root` |
 | `pviz init` | Creates `.viz/` and configures the agents. Options: `--name`, `--agents claude-code,codex,antigravity`, `--approval always\|optional\|never`. Safe to re-run: it only updates pviz's own parts |
+| `pviz update` | After installing a new pviz version: refreshes what pviz generated in the repo (pviz section of `AGENTS.md` / `CLAUDE.md`, Claude Code hooks, `.viz/schemas/`) for the agents listed in `config.yaml`, and prints what changed |
 | `pviz setup` | Registers pviz with the agents at user level (`--agents` to choose them) |
 | `pviz mcp` | MCP server over stdio: the agent launches it, not you |
 | `pviz check` | Checks the schema's consistency (errors, broken links to files or symbols, orphan files, proposals left in progress). `--file PATH` checks a single file; `--hook` for the Claude Code hooks (`Stop`: whole project, `PostToolUse`: the edited file) |
@@ -95,6 +96,18 @@ groups:
 | Claude Code | `CLAUDE.md` imports `AGENTS.md`; MCP server in `.mcp.json`; hooks in `.claude/settings.json` that run `pviz check --hook`: `PostToolUse` on `Edit`/`Write` flags a file that belongs to no component right after it is written, `Stop` prevents finishing the work with an inconsistent schema |
 | Codex | MCP server in `.codex/config.toml` (only with `pviz init`: with `pviz setup` it is global) |
 | Antigravity | reads `AGENTS.md` directly; the MCP server is global only (`~/.gemini/config/mcp_config.json`) and is registered with `pviz setup --agents antigravity` |
+
+The rules in `AGENTS.md` put a **proposal gate** before any code change: the agent must propose
+(and, with `approval: always`, wait for approval) before creating, deleting or renaming files or
+adding modules, scripts, experiments, entry points, CLI flags or data flows, even when an
+existing glob already covers the new file (it then updates the component's description). Only
+edits inside existing files that change no interface skip it.
+
+**Keeping existing projects up to date**: the pviz section of `AGENTS.md` / `CLAUDE.md` and
+`.viz/schemas/` are refreshed automatically when `pviz` or `pviz mcp` starts, so a new pviz
+version brings new rules to every project the next time it is opened (only the text between the
+`<!-- pviz:start -->` / `<!-- pviz:end -->` markers is touched). `pviz update` does the same on
+demand and also adds what is missing (e.g. hooks of an agent added to `config.yaml` later).
 
 The typical flow:
 

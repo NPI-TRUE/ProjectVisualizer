@@ -32,6 +32,7 @@ Or from the terminal:
 |---|---|
 | `pviz` | Opens the UI for the current repo in the browser |
 | `pviz init` | Initializes pviz in the repo (creates `.viz/`) |
+| `pviz update` | Refreshes the agent instructions and schemas after upgrading pviz |
 | `pviz check` | Checks that the schema is consistent with the code |
 
 Full guide: [docs/GUIDE.md](docs/GUIDE.md) · Design: [DESIGN.md](DESIGN.md)

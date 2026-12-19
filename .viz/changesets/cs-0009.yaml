@@ -1,0 +1,43 @@
+id: cs-0009
+title: Stricter proposal gate + pviz update / auto-sync of agent instructions
+note: AGENTS.md rules 2/3/8 become a mechanical gate (new/removed/renamed files, new scripts/experiments/CLI flags/data flows, even when covered by an existing glob). propose_changeset description and MCP server instructions reinforce it. New `pviz update` subcommand refreshes the pviz section of AGENTS.md/CLAUDE.md, hooks and .viz/schemas/ in existing projects; `pviz mcp` and `pviz serve` do the same sync automatically at startup.
+origin: chat
+author: claude-code
+status: done
+created: 2026-12-19T10:50:04Z
+updated: 2026-12-19T10:52:13Z
+review:
+  decision: approve
+  at: 2026-12-19T10:50:36Z
+operations:
+- op: modify_component
+  id: cli
+  set:
+    description: Entry point. Subcommands serve (default), init, update (refresh agent instructions and schemas), setup, mcp, check and schema.
+- op: modify_component
+  id: agents
+  set:
+    description: pviz init / pviz update — AGENTS.md/CLAUDE.md instructions (proposal gate, changesets, ideas), MCP config, Claude Code Stop and PostToolUse hooks. sync() refreshes them and .viz/schemas/ in existing projects; also run at startup by pviz mcp and pviz serve.
+- op: modify_component
+  id: mcp
+  set:
+    description: pviz mcp — JSON-RPC over stdio for agents (propose, wait for approval, complete, check, create / refine / implement ideas, runs). Syncs the agent instructions at startup. Also pviz check.
+- op: remove_edge
+  edge:
+    from: cli
+    to: agents
+- op: add_edge
+  edge:
+    from: cli
+    to: agents
+    label: init / update
+- op: add_edge
+  edge:
+    from: mcp
+    to: agents
+    label: sync
+- op: add_edge
+  edge:
+    from: server
+    to: agents
+    label: sync

@@ -22,8 +22,10 @@ const PROTOCOL_VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
 const INSTRUCTIONS: &str = "pviz shows the user the project architecture live \
 (.viz/architecture.yaml). If the user asks to initialize pviz, call init_project and follow the \
 instructions it returns. In repos where pviz is not initialized, ignore these tools (do not \
-initialize it on your own initiative). Where it is initialized: before changing the structure of \
-the code, propose the change with propose_changeset; respect the approval mode; when you are \
+initialize it on your own initiative). Where it is initialized: before creating, deleting or \
+renaming files, or adding modules, scripts, experiments, entry points or data flows, propose the \
+change with propose_changeset (even when an existing glob already covers the new file) and \
+respect the approval mode: with `always`, edit no file before it is approved. When you are \
 done, call complete_changeset and then check_consistency. A reference like `pviz:<id>` in the \
 user's message (copied from the pviz UI) names a component of the architecture: read it with \
 get_component.";
@@ -44,6 +46,7 @@ struct Server {
 
 pub fn run(root: PathBuf, explicit_root: bool) -> Result<()> {
     maybe_autostart_ui(&root);
+    sync_quietly(&root);
 
     let mut server = Server {
         root,
@@ -102,6 +105,14 @@ pub fn run(root: PathBuf, explicit_root: bool) -> Result<()> {
     Ok(())
 }
 
+/// Refreshes the instructions and schemas of an initialized project to this pviz version.
+/// stdout is the protocol channel: problems go to stderr, which agents log.
+fn sync_quietly(root: &std::path::Path) {
+    if let Err(e) = crate::agents::sync(root, false) {
+        eprintln!("pviz: could not refresh the agent instructions: {e:#}");
+    }
+}
+
 fn write_msg(out: &mut impl Write, msg: &Value) -> Result<()> {
     writeln!(out, "{msg}")?;
     out.flush()?;
@@ -158,7 +169,11 @@ impl Server {
         if let Some(path) = uri.and_then(|u| u.strip_prefix("file://")) {
             let path = PathBuf::from(percent_decode(path));
             if path.is_dir() {
-                self.root = project::find_root(&path);
+                let root = project::find_root(&path);
+                if root != self.root {
+                    sync_quietly(&root);
+                }
+                self.root = root;
             }
         }
     }
@@ -1191,7 +1206,7 @@ fn tools() -> Vec<Value> {
         ),
         tool(
             "propose_changeset",
-            "Proposes a structural change (new/removed/modified components, edges, groups). Must be done BEFORE writing the code: the user sees it in the diagram right away.",
+            "Proposes a structural change (new/removed/modified components, edges, groups). Call it BEFORE creating or editing files for any new file, module, script, experiment, CLI flag or feature, even when an existing glob already covers the new file (then use modify_component on the description). The user sees it in the diagram right away.",
             schema::<ProposeArgs>(),
         ),
         tool(
