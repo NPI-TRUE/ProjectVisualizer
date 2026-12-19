@@ -238,6 +238,9 @@ coming next.
 - **Click a box**: description, linked files (preview and "Open" in the editor), recent
   activity on its files, incoming and outgoing edges, charts of its runs (see above). Files linked with a `symbol` open at its
   line.
+- **Copy ref** (next to the component id in the details panel): copies a reference like
+  `pviz:trainer` to paste in the chat with your agent ("why does `pviz:trainer` depend on
+  `pviz:dataset`?"). The pviz instructions tell the agent to resolve it with `get_component`.
 - **File preview**: outline of the definitions (functions, classes, structs, methods...) for
   Rust, Python, JavaScript/TypeScript and Go, via tree-sitter. Click a symbol to jump to it,
   double-click a symbol or a line to open the editor there.

@@ -49,6 +49,8 @@ code. Use the tools of the `pviz` MCP server.
    write `.viz/layout.json`.
 8. Changes that do not alter the structure (bug fixes, refactoring inside a file) do not need
    a proposal.
+9. A reference like `pviz:<id>` in the user's message (copied with "Copy ref" in the pviz UI)
+   names a component: read it with `get_component` (id `<id>`) before answering.
 
 If the `pviz` MCP server is not available, update `.viz/architecture.yaml` directly, following
 the schema in `.viz/schemas/architecture.schema.json`."#;

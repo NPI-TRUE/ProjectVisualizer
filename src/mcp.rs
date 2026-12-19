@@ -24,7 +24,9 @@ const INSTRUCTIONS: &str = "pviz shows the user the project architecture live \
 instructions it returns. In repos where pviz is not initialized, ignore these tools (do not \
 initialize it on your own initiative). Where it is initialized: before changing the structure of \
 the code, propose the change with propose_changeset; respect the approval mode; when you are \
-done, call complete_changeset and then check_consistency.";
+done, call complete_changeset and then check_consistency. A reference like `pviz:<id>` in the \
+user's message (copied from the pviz UI) names a component of the architecture: read it with \
+get_component.";
 
 const NOT_INITIALIZED: &str = "pviz is not initialized in this repo: ignore the pviz tools, \
 unless the user explicitly asks to initialize it (in that case use init_project).";
@@ -1179,7 +1181,7 @@ fn tools() -> Vec<Value> {
         ),
         tool(
             "get_component",
-            "Details of a component: fields, resolved files, edges, proposals that affect it.",
+            "Details of a component: fields, resolved files, edges, proposals that affect it. A `pviz:<id>` reference pasted by the user is the id of a component.",
             schema::<IdArgs>(),
         ),
         tool(

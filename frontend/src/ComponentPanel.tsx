@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { Activity, Component, Group, ResolvedFile, Snapshot } from "./api";
 import { MARK_STYLE, STATUS_LABEL } from "./diagram";
 import type { PreviewTarget } from "./FilePreview";
@@ -49,6 +50,7 @@ export function ComponentPanel({
           <h2>{component.label ?? component.id}</h2>
           <div className="pviz-meta">
             <code>{component.id}</code>
+            <CopyRefButton key={component.id} id={component.id} />
             {component.kind && <span className="pviz-tag">{component.kind}</span>}
             {group && (
               <button
@@ -167,6 +169,43 @@ export function ComponentPanel({
       )}
     </aside>
   );
+}
+
+/** Reference to a component that the user can paste in the chat with the agent. */
+const componentRef = (id: string) => `pviz:${id}`;
+
+/** Copies the component reference (`pviz:<id>`) to the clipboard. */
+function CopyRefButton({ id }: { id: string }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  useEffect(() => {
+    if (state === "idle") return;
+    const t = setTimeout(() => setState("idle"), 1500);
+    return () => clearTimeout(t);
+  }, [state]);
+  const ref = componentRef(id);
+  return (
+    <button
+      className="pviz-tag muted pviz-tag-button"
+      onClick={() => copyText(ref).then(() => setState("copied"), () => setState("failed"))}
+      title={`Copy the reference ${ref}: paste it in the chat with your agent to talk about this component`}
+    >
+      {state === "copied" ? "Copied ✓" : state === "failed" ? "Copy failed" : "⧉ Copy ref"}
+    </button>
+  );
+}
+
+async function copyText(text: string) {
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+  // Fallback for non-secure contexts (e.g. the UI opened via a LAN address).
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  const ok = document.execCommand("copy");
+  ta.remove();
+  if (!ok) throw new Error("copy failed");
 }
 
 function FileRow({
