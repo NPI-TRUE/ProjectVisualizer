@@ -37,7 +37,13 @@ export function IdeasPanel(props: Props) {
   const idea = project.ideas.find((i) => i.id === openId) ?? null;
 
   return (
-    <aside className="pviz-panel pviz-ideas-panel">
+    <aside
+      className="pviz-panel pviz-ideas-panel"
+      // Lets the sticky nav bar show its "content scrolls under me" shadow only once scrolled.
+      onScroll={(e) => {
+        e.currentTarget.dataset.scrolled = String(e.currentTarget.scrollTop > 0);
+      }}
+    >
       {idea ? (
         <IdeaDetail key={idea.id} idea={idea} {...props} />
       ) : (
@@ -49,7 +55,7 @@ export function IdeasPanel(props: Props) {
 
 function PanelHeader({ title, onClose }: { title: string; onClose: () => void }) {
   return (
-    <header>
+    <header className="pviz-sticky-head">
       <h2>{title}</h2>
       <div className="pviz-header-buttons">
         <button className="pviz-icon-button" onClick={onClose} aria-label="Close">
@@ -222,7 +228,7 @@ function IdeaDetail({
 
   return (
     <>
-      <div className="pviz-idea-nav">
+      <div className="pviz-idea-nav pviz-sticky-head">
         <button className="pviz-back-button" onClick={() => onOpenIdea(null)}>
           <svg
             viewBox="0 0 24 24"
