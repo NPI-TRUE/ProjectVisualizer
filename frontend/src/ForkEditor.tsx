@@ -153,7 +153,7 @@ export function ForkComponentPanel({ idea, component, onClose, onSelectComponent
     <aside className="pviz-panel pviz-fork-panel">
       <header>
         <div>
-          <div className="pviz-fork-kicker">💡 {idea.title}</div>
+          <div className="pviz-fork-kicker">{idea.title}</div>
           <h2>{component.label ?? component.id}</h2>
           <div className="pviz-meta">
             <code>{component.id}</code>

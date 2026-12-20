@@ -151,7 +151,7 @@ agent launches `pviz mcp`.
 
 ## Ideas
 
-The **💡 Ideas** button (top left) opens a panel with your notes about how the architecture
+The **Ideas** button (top left) opens a panel with your notes about how the architecture
 could change: a space to think before deciding, separate from the proposals.
 
 1. **New idea**: give it a title and write the note (markdown, saved automatically; *Preview*

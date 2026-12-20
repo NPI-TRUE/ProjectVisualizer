@@ -414,7 +414,7 @@ nothing to keep in sync by hand:
 
 ### 7.3 UI
 
-**Left sidebar.** A "💡 Ideas" chip at the top left, next to Excalidraw's ☰ menu, symmetric to
+**Left sidebar.** A "Ideas" chip at the top left, next to Excalidraw's ☰ menu, symmetric to
 "Proposals" at the top right (badge: number of ideas being implemented). The panel starts below
 the top bar, so the ☰ menu stays reachable. The right side is unchanged: the ideas panel and the
 component panel can be open at the same time (note on the left, details on the right, diagram in
