@@ -2345,3 +2345,392 @@ body,
   margin: 0 0 6px;
   line-height: 1.45;
 }
+
+/* ---------- responsive layout ---------- */
+/* Modes from layoutMode.ts, as classes on .pviz-root: pviz-wide (as designed above),
+   pviz-medium (tablets, small windows) and pviz-compact (phones: Excalidraw's mobile UI);
+   pviz-short marks a compact window held in landscape. */
+
+.pviz-root {
+  /* Height of the bottom sheet of the open panel on phones (SHEET_FRACTION in layoutMode.ts). */
+  --pviz-sheet-height: 55dvh;
+}
+.pviz-root.pviz-sheet-full {
+  --pviz-sheet-height: calc(100dvh - 64px);
+}
+
+/* pviz's own top bar: Proposals and the search (plus Ideas on phones), out of Excalidraw's
+   toolbar row, which has no room for them. Below the toolbar while editing. */
+.pviz-topbar {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  right: 16px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  transition: top 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.pviz-topbar > * {
+  pointer-events: auto;
+}
+/* The open search's results go over the banner and the panels. */
+.pviz-topbar:has(.pviz-search-box) {
+  z-index: 7;
+}
+.pviz-topbar .pviz-top-right {
+  margin-left: auto;
+}
+.pviz-editing .pviz-topbar {
+  top: 72px;
+}
+.pviz-compact .pviz-topbar {
+  left: 64px;
+}
+.pviz-compact .pviz-topbar .pviz-ideas-chip {
+  position: static;
+}
+
+/* Phones: Excalidraw puts its main menu in a bar at the bottom, empty but for the menu in view
+   mode. The menu moves to the top-left corner, as on desktop (next to Ideas), and the bar shows
+   only while editing, for its own buttons (undo / redo, delete...). */
+.pviz-compact .App-bottom-bar .main-menu-trigger {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: 4;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 8px;
+  background: var(--island-bg-color, var(--pviz-bg));
+  box-shadow: var(--shadow-island, var(--pviz-shadow));
+  visibility: visible;
+  transition: top 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.pviz-compact.pviz-editing .App-bottom-bar .main-menu-trigger {
+  top: 72px;
+}
+.pviz-compact .App-bottom-bar .dropdown-menu--mobile {
+  position: fixed;
+  top: 60px;
+  bottom: auto;
+  left: 16px;
+  right: auto;
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100dvh - 76px);
+  overflow-y: auto;
+  visibility: visible;
+}
+.pviz-compact.pviz-editing .App-bottom-bar .dropdown-menu--mobile {
+  top: 116px;
+  max-height: calc(100dvh - 132px);
+}
+/* The bottom bar is Excalidraw's layer on phones: above the panels and the banner while the
+   menu is open. */
+.pviz-compact .excalidraw .App-bottom-bar:has(.dropdown-menu) {
+  z-index: 7;
+}
+.pviz-compact.pviz-viewing .App-bottom-bar > .Island {
+  visibility: hidden;
+}
+.pviz-compact.pviz-viewing .App-bottom-bar .scroll-back-to-content {
+  visibility: visible;
+}
+/* While editing, Excalidraw's mobile toolbar is above and its lock / hand buttons on the right. */
+.pviz-compact.pviz-editing .pviz-topbar {
+  right: 52px;
+}
+.pviz-topbar .pviz-view-toggle {
+  margin-left: auto;
+}
+.pviz-topbar .pviz-view-toggle + .pviz-top-right {
+  margin-left: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pviz-topbar {
+    transition: none;
+  }
+}
+
+/* Project and branch, in the main menu when the top bar has no room for them. */
+.pviz-menu-project {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 4px 2px;
+  font-size: 0.875rem;
+}
+.pviz-menu-branch {
+  font-family: "Cascadia", ui-monospace, monospace;
+  font-size: 0.8rem;
+  color: var(--pviz-muted);
+}
+
+/* Banner of the main architecture / the idea: shorter, and it moves up next to the chips
+   only where both fit. */
+.pviz-medium .pviz-fork-meta,
+.pviz-compact .pviz-fork-meta {
+  display: none;
+}
+.pviz-medium .pviz-fork-banner {
+  max-width: calc(100vw - 2 * 190px - 80px);
+}
+.pviz-compact .pviz-fork-bar {
+  top: 120px;
+  max-width: calc(100vw - 32px);
+}
+.pviz-compact .pviz-fork-bar.up {
+  top: 64px;
+}
+.pviz-compact .pviz-fork-banner {
+  max-width: calc(100vw - 32px - 6rem);
+}
+/* Phones in landscape: the banner fits in the row of the top bar. */
+.pviz-compact.pviz-short .pviz-fork-bar {
+  top: 72px;
+}
+.pviz-compact.pviz-short .pviz-fork-bar.up {
+  top: 16px;
+}
+.pviz-compact.pviz-short .pviz-fork-banner {
+  max-width: calc(100vw - 2 * 210px - 6rem);
+}
+.pviz-compact .pviz-toast {
+  top: 112px;
+  max-width: calc(100vw - 32px);
+}
+.pviz-compact.pviz-editing .pviz-footer {
+  bottom: 84px;
+}
+.pviz-compact .pviz-diagnostics {
+  bottom: 64px;
+  width: calc(100vw - 32px);
+  box-sizing: border-box;
+}
+.pviz-compact.pviz-editing .pviz-diagnostics {
+  bottom: 132px;
+}
+
+/* Side panels: below the chips' row while editing on tablets. */
+.pviz-medium.pviz-editing .pviz-panel {
+  top: 124px;
+}
+.pviz-medium .pviz-panel {
+  box-sizing: border-box;
+  width: min(396px, calc(100vw - 32px));
+}
+.pviz-medium .pviz-panel.pviz-ideas-panel {
+  width: min(var(--pviz-ideas-width), calc(100vw - 32px));
+}
+
+/* Phones held upright: the panels are bottom sheets, the canvas stays visible above them. */
+@keyframes pviz-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+.pviz-compact:not(.pviz-short) .pviz-panel,
+.pviz-compact:not(.pviz-short) .pviz-panel.pviz-ideas-panel {
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  height: var(--pviz-sheet-height);
+  box-sizing: border-box;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.12);
+  overscroll-behavior: contain;
+  animation:
+    pviz-sheet-in 380ms var(--pviz-slide-ease, ease-out),
+    pviz-soften-in 160ms ease-out;
+  transition: height 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* Grip on top of the sheet: a tap pulls it up to full height and back. */
+@keyframes pviz-handle-in {
+  from {
+    transform: translate(-50%, var(--pviz-sheet-height));
+  }
+  to {
+    transform: translate(-50%, 0);
+  }
+}
+.pviz-sheet-handle {
+  all: unset;
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--pviz-sheet-height) - 1px);
+  transform: translateX(-50%);
+  z-index: 6;
+  width: 64px;
+  height: 22px;
+  border-radius: 12px 12px 0 0;
+  background: var(--pviz-bg);
+  box-shadow: 0 -4px 8px -4px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+  animation: pviz-handle-in 380ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: bottom 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.pviz-sheet-handle::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  width: 32px;
+  height: 4px;
+  margin-left: -16px;
+  border-radius: 2px;
+  background: var(--pviz-muted);
+  opacity: 0.5;
+}
+.pviz-sheet-handle:focus-visible {
+  outline: 1px solid var(--pviz-accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pviz-compact .pviz-panel,
+  .pviz-sheet-handle {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* Phones in landscape: too short for a sheet, the panel goes on the side. */
+.pviz-compact.pviz-short .pviz-panel {
+  top: 64px;
+  bottom: 8px;
+  right: 8px;
+  box-sizing: border-box;
+  width: min(360px, 50vw);
+}
+.pviz-compact.pviz-short.pviz-editing .pviz-panel {
+  top: 120px;
+}
+.pviz-compact.pviz-short .pviz-panel.pviz-ideas-panel {
+  left: 8px;
+  right: auto;
+}
+
+/* Search on phones: the box opens over the whole bar, the results below it. */
+@keyframes pviz-search-expand-full {
+  from {
+    width: 2.25rem;
+  }
+  to {
+    width: calc(100vw - 32px);
+  }
+}
+@keyframes pviz-search-collapse-full {
+  from {
+    width: calc(100vw - 32px);
+  }
+  to {
+    width: 2.25rem;
+  }
+}
+.pviz-compact .pviz-top-right .pviz-search {
+  order: 10;
+}
+.pviz-compact .pviz-search-box {
+  width: calc(100vw - 32px);
+  animation-name: pviz-search-expand-full;
+}
+.pviz-compact .pviz-search-box.closing {
+  animation-name: pviz-search-collapse-full;
+}
+.pviz-compact .pviz-search-results,
+.pviz-medium .pviz-search-results {
+  width: min(380px, calc(100vw - 32px));
+  max-height: 50dvh;
+}
+
+/* File preview and dialogs on phones: the preview takes the whole screen, dialogs rise from
+   the bottom. */
+.pviz-compact .pviz-modal {
+  width: 100vw;
+  height: 100dvh;
+  border-radius: 0;
+}
+.pviz-compact .pviz-modal.pviz-dialog {
+  height: auto;
+  max-height: 92dvh;
+  align-self: flex-end;
+  border-radius: 14px 14px 0 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.pviz-compact .pviz-modal header {
+  gap: 8px;
+  padding: 8px 10px;
+}
+.pviz-compact .pviz-modal header > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pviz-compact .pviz-modal header > div {
+  flex: none;
+  gap: 6px;
+}
+.pviz-compact .pviz-code {
+  font-size: 0.78em;
+}
+
+/* The symbol outline: a column on large screens, a drawer over the code on phones. */
+.pviz-outline-toggle {
+  display: none;
+}
+.pviz-compact .pviz-outline-toggle {
+  display: inline-block;
+}
+.pviz-outline-toggle.active {
+  border-color: var(--pviz-accent);
+  color: var(--pviz-accent);
+}
+.pviz-compact .pviz-preview-body {
+  position: relative;
+}
+.pviz-compact .pviz-outline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  width: min(280px, 80vw);
+  background: var(--pviz-bg);
+  box-shadow: var(--pviz-shadow);
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition:
+    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    visibility 0s linear 220ms;
+}
+.pviz-compact .pviz-preview.outline-open .pviz-outline {
+  transform: none;
+  visibility: visible;
+  transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Touch screens: targets big enough for a finger. */
+@media (pointer: coarse) {
+  .pviz-icon-button {
+    width: 36px;
+    height: 36px;
+    line-height: 36px;
+  }
+  .pviz-small-button {
+    padding: 7px 12px;
+  }
+  .pviz-segmented button {
+    padding: 7px 12px;
+  }
+  .pviz-outline-item {
+    min-height: 34px;
+  }
+}

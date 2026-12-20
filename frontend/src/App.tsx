@@ -44,11 +44,10 @@ import { IdeasPanel } from "./IdeasPanel";
 import { ForkComponentPanel } from "./ForkEditor";
 import { Logo } from "./Logo";
 import { FileSearch } from "./FileSearch";
+import { panelOffsets, useLayoutMode } from "./layoutMode";
 import "./styles.css";
 
 const PERSIST_DELAY_MS = 500;
-/** Width of a side panel plus its margins, left out when centering a box. */
-const PANEL_SPACE = 392;
 /** How long a box glows after one of its files changed. */
 const GLOW_MS = 5000;
 const MAX_ACTIVITY = 300;
@@ -117,6 +116,12 @@ export default function App() {
   // The ideas panel covers the left of the canvas.
   const ideasPanelRef = useRef(false);
   ideasPanelRef.current = showIdeas;
+  // Room in the window (phone / tablet / desktop): see layoutMode.ts.
+  const screen = useLayoutMode();
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
+  // Phones: the bottom sheet of the open panel is pulled up to (almost) full height.
+  const [sheetFull, setSheetFull] = useState(false);
   // The canvas (main or an idea's fork) opens read-only (Excalidraw's view mode), to explore
   // it without moving or drawing anything by mistake; Edit unlocks it.
   // The switch is animated in steps: "closing" (the toolbar folds) → "view" (Excalidraw's view
@@ -388,6 +393,29 @@ export default function App() {
     return () => observer.disconnect();
   }, []);
 
+  // Phones: Excalidraw's mobile main menu closes only from its button, and while it is open it
+  // swallows every Escape (e.g. the one closing the file preview). A tap elsewhere or Escape
+  // closes it, as on desktop.
+  useEffect(() => {
+    if (screen.mode !== "compact" || !excalidraw) return;
+    const menuOpen = () => excalidraw.getAppState().openMenu === "canvas";
+    const close = () => excalidraw.updateScene({ appState: { openMenu: null }, captureUpdate: CaptureUpdateAction.NEVER });
+    const onPointerDown = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (menuOpen() && !t?.closest(".dropdown-menu, .main-menu-trigger")) close();
+    };
+    // Window, capture: before Excalidraw's own listener on the document stops the event.
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && menuOpen()) close();
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [screen.mode, excalidraw]);
+
   // Tab title, to tell several pviz tabs apart.
   const projectName = project?.name;
   useEffect(() => {
@@ -622,7 +650,7 @@ export default function App() {
         minZoom: 0.6,
         maxZoom: 1.25,
         animate: true,
-        canvasOffsets: { top: 72, bottom: 72, right: PANEL_SPACE, left: ideasPanelRef.current ? PANEL_SPACE : 0 },
+        canvasOffsets: panelOffsets(screenRef.current, ideasPanelRef.current, !viewModeRef.current),
       });
       return true;
     },
@@ -856,6 +884,10 @@ export default function App() {
   const forkLocked = forkIdea?.state === "implementing" || forkIdea?.state === "integrated";
 
   const openIdeas = (ideaId: string | null = openIdeaId) => {
+    if (screen.singlePanel) {
+      closePanel();
+      setShowProposals(false);
+    }
     setShowIdeas(true);
     setOpenIdeaId(ideaId);
   };
@@ -879,15 +911,101 @@ export default function App() {
       notify(`Error: ${(e as Error).message}`);
     }
   };
+  // Only one panel fits: a panel opened on the right closes the Ideas.
+  const rightPanelOpen = showProposals || selected !== null || selectedGroup !== null;
+  useEffect(() => {
+    if (screen.singlePanel && rightPanelOpen) setShowIdeas(false);
+  }, [screen.singlePanel, rightPanelOpen, selected, selectedGroup]);
+  const anyPanelOpen = rightPanelOpen || showIdeas;
+  useEffect(() => {
+    if (!anyPanelOpen) setSheetFull(false);
+  }, [anyPanelOpen]);
+
   const diagnostics = project?.diagnostics ?? [];
   const errors = diagnostics.filter((d) => d.level === "error").length;
   const warnings = diagnostics.length - errors;
   const empty = project?.initialized && project.architecture.components.length === 0;
 
+  // pviz's chips: in Excalidraw's top-right slot on wide windows; on narrower ones in pviz's
+  // own top bar (Excalidraw's mobile UI drops that slot in view mode).
+  const wide = screen.mode === "wide";
+  const topChips = project ? (
+    <div className="pviz-top-right">
+
+      {project.initialized && sketchSelection > 0 && !forkIdea && (
+        <button
+          className="pviz-chip-button propose"
+          onClick={openDraft}
+          title="Turn the selected drawing (boxes with text, arrows) into a change proposal"
+        >
+          Propose from drawing
+        </button>
+      )}
+      {sketchSelection > 0 && forkIdea && !forkLocked && !viewing && (
+        <button
+          className="pviz-chip-button propose"
+          onClick={addDrawingToIdea}
+          title="Boxes with text become components of the idea, arrows become edges, free text goes to the note"
+        >
+          Add drawing to idea
+        </button>
+      )}
+      {project.initialized && shownView && shownView.architecture.components.length > 0 && (
+        <FileSearch
+          project={project}
+          components={shownView.architecture.components}
+          onPick={async (cid) => {
+            setShowProposals(false);
+            if (await selectComponent(cid)) flashComponent(cid);
+          }}
+        />
+      )}
+      {project.initialized && (
+        <button
+          className={`pviz-chip-button ${pendingCount ? "attention" : ""} ${showProposals ? "active" : ""}`}
+          onClick={toggleProposals}
+          title="Change proposals"
+        >
+          Proposals
+          {pendingCount > 0 && <span className="pviz-count-badge">{pendingCount}</span>}
+          {!pendingCount && openCount > 0 && <span className="pviz-count-badge muted">{openCount}</span>}
+        </button>
+      )}
+      {/* Narrow windows: the branch and the project are in the main menu. */}
+      {wide && (
+        <>
+          {project.branch && (
+            <button
+              className={`pviz-chip-button pviz-branch-chip ${branchIdea ? "idea" : ""}`}
+              title={branchIdea ? `Branch of the idea “${branchIdea.title}”` : "Current git branch"}
+              onClick={() => branchIdea && openIdeas(branchIdea.id)}
+            >
+              ⎇ {project.branch}
+            </button>
+          )}
+          <div className="pviz-project-chip" title={project.root}>
+            <span className={`pviz-dot ${connected ? "on" : "off"}`} />
+            {project.name}
+          </div>
+        </>
+      )}
+    </div>
+  ) : null;
+  const ideasChip = project?.initialized ? (
+    <button
+      className={`pviz-chip-button pviz-ideas-chip ${showIdeas ? "active" : ""}`}
+      onClick={() => (showIdeas ? setShowIdeas(false) : openIdeas())}
+      title="Ideas: notes and experimental forks of the architecture"
+    >
+      Ideas
+      {implementingIdeas > 0 && <span className="pviz-count-badge muted">{implementingIdeas}</span>}
+    </button>
+  ) : null;
+
   return (
     <div
       ref={rootRef}
-      className={`pviz-root theme-${theme} ${showIdeas ? "pviz-ideas-open" : ""} ${forkIdea ? "pviz-fork-mode" : ""} ${viewPhase === "closing" ? "pviz-toolbar-closing" : ""} ${viewPhase === "entering" ? "pviz-toolbar-entering" : ""}`}
+      className={`pviz-root theme-${theme} pviz-${screen.mode} ${screen.short ? "pviz-short" : ""} ${viewing ? "pviz-viewing" : "pviz-editing"} ${sheetFull ? "pviz-sheet-full" : ""} ${showIdeas ? "pviz-ideas-open" : ""} ${forkIdea ? "pviz-fork-mode" : ""} ${viewPhase === "closing" ? "pviz-toolbar-closing" : ""} ${viewPhase === "entering" ? "pviz-toolbar-entering" : ""}`}
       onPointerDownCapture={onPointerDownCapture}
       onPointerUpCapture={onPointerUpCapture}
       // Off the canvas (panels, toolbars) nothing is under the pointer.
@@ -906,66 +1024,26 @@ export default function App() {
         UIOptions={{
           canvasActions: { loadScene: false, saveToActiveFile: false, clearCanvas: false },
         }}
-        renderTopRightUI={() =>
-          project ? (
-            <div className="pviz-top-right">
-              {project.initialized && sketchSelection > 0 && !forkIdea && (
-                <button
-                  className="pviz-chip-button propose"
-                  onClick={openDraft}
-                  title="Turn the selected drawing (boxes with text, arrows) into a change proposal"
-                >
-                  Propose from drawing
-                </button>
-              )}
-              {sketchSelection > 0 && forkIdea && !forkLocked && !viewing && (
-                <button
-                  className="pviz-chip-button propose"
-                  onClick={addDrawingToIdea}
-                  title="Boxes with text become components of the idea, arrows become edges, free text goes to the note"
-                >
-                  Add drawing to idea
-                </button>
-              )}
-              {project.initialized && shownView && shownView.architecture.components.length > 0 && (
-                <FileSearch
-                  project={project}
-                  components={shownView.architecture.components}
-                  onPick={async (cid) => {
-                    setShowProposals(false);
-                    if (await selectComponent(cid)) flashComponent(cid);
-                  }}
-                />
-              )}
-              {project.initialized && (
-                <button
-                  className={`pviz-chip-button ${pendingCount ? "attention" : ""} ${showProposals ? "active" : ""}`}
-                  onClick={toggleProposals}
-                  title="Change proposals"
-                >
-                  Proposals
-                  {pendingCount > 0 && <span className="pviz-count-badge">{pendingCount}</span>}
-                  {!pendingCount && openCount > 0 && <span className="pviz-count-badge muted">{openCount}</span>}
-                </button>
-              )}
-              {project.branch && (
-                <button
-                  className={`pviz-chip-button pviz-branch-chip ${branchIdea ? "idea" : ""}`}
-                  title={branchIdea ? `Branch of the idea “${branchIdea.title}”` : "Current git branch"}
-                  onClick={() => branchIdea && openIdeas(branchIdea.id)}
-                >
-                  ⎇ {project.branch}
-                </button>
-              )}
-              <div className="pviz-project-chip" title={project.root}>
-                <span className={`pviz-dot ${connected ? "on" : "off"}`} />
-                {project.name}
-              </div>
-            </div>
-          ) : null
-        }
+        renderTopRightUI={() => (screen.mode === "wide" ? topChips : null)}
       >
         <MainMenu>
+          {!wide && project && (
+            <>
+              <MainMenu.ItemCustom>
+                <div className="pviz-menu-project" title={project.root}>
+                  <span className={`pviz-dot ${connected ? "on" : "off"}`} />
+                  <b>{project.name}</b>
+                  {project.branch && <span className="pviz-menu-branch">⎇ {project.branch}</span>}
+                </div>
+              </MainMenu.ItemCustom>
+              {branchIdea && (
+                <MainMenu.Item onSelect={() => openIdeas(branchIdea.id)}>
+                  Idea of this branch: {branchIdea.title}
+                </MainMenu.Item>
+              )}
+              <MainMenu.Separator />
+            </>
+          )}
           {project?.initialized && (
             <>
               <MainMenu.Item onSelect={() => openInEditor(".viz/architecture.yaml")}>
@@ -1123,15 +1201,38 @@ export default function App() {
         />
       )}
 
-      {project?.initialized && (
+      {screen.mode === "compact" ? (
+        <div className="pviz-topbar">
+          {ideasChip}
+          {/* Excalidraw's mobile toolbar has no room for the view-mode switch: it sits here. */}
+          {canView && !viewing && (
+            <button
+              className="pviz-view-toggle"
+              onClick={enterViewMode}
+              disabled={viewPhase !== "edit"}
+              title="View mode: explore without changing anything"
+              aria-label="View mode"
+            >
+              <EyeIcon />
+            </button>
+          )}
+          {topChips}
+        </div>
+      ) : (
+        <>
+          {ideasChip}
+          {screen.mode === "medium" && <div className="pviz-topbar">{topChips}</div>}
+        </>
+      )}
+
+      {/* Phones: handle on top of the bottom sheet, to pull it up to full height and back. */}
+      {screen.mode === "compact" && !screen.short && anyPanelOpen && (
         <button
-          className={`pviz-chip-button pviz-ideas-chip ${showIdeas ? "active" : ""}`}
-          onClick={() => (showIdeas ? setShowIdeas(false) : openIdeas())}
-          title="Ideas: notes and experimental forks of the architecture"
-        >
-          Ideas
-          {implementingIdeas > 0 && <span className="pviz-count-badge muted">{implementingIdeas}</span>}
-        </button>
+          className="pviz-sheet-handle"
+          onClick={() => setSheetFull((v) => !v)}
+          aria-label={sheetFull ? "Shrink the panel" : "Expand the panel"}
+          title={sheetFull ? "Shrink the panel" : "Expand the panel"}
+        />
       )}
 
       {showIdeas && project?.initialized && (
@@ -1219,6 +1320,7 @@ export default function App() {
       {canView &&
         !viewing &&
         toolbarSlot &&
+        screen.mode !== "compact" &&
         createPortal(
           <button
             className="pviz-view-toggle"

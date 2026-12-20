@@ -37,6 +37,7 @@ export function FilePreview({ target, onClose, onOpen, onNavigate, theme }: Prop
   const markdown = isMarkdown(path);
   // Markdown opens rendered, unless the preview was asked for a specific line.
   const [rendered, setRendered] = useState(markdown && !target.line);
+  const [showOutline, setShowOutline] = useState(false);
   const showRendered = markdown && rendered && content !== null;
   const codeRef = useRef<HTMLPreElement>(null);
   const mdRef = useRef<HTMLDivElement>(null);
@@ -97,10 +98,20 @@ export function FilePreview({ target, onClose, onOpen, onNavigate, theme }: Prop
 
   return (
     <div className="pviz-modal-backdrop" onClick={onClose}>
-      <div className="pviz-modal" onClick={(e) => e.stopPropagation()}>
+      <div className={`pviz-modal pviz-preview ${showOutline ? "outline-open" : ""}`} onClick={(e) => e.stopPropagation()}>
         <header>
-          <code>{path}</code>
+          <code title={path}>{path}</code>
           <div>
+            {/* Narrow screens: the outline is a drawer over the code, opened from here. */}
+            {symbols && symbols.length > 0 && (
+              <button
+                className={`pviz-small-button pviz-outline-toggle ${showOutline ? "active" : ""}`}
+                onClick={() => setShowOutline((v) => !v)}
+                aria-pressed={showOutline}
+              >
+                Outline
+              </button>
+            )}
             {markdown && (
               <div className="pviz-segmented" role="group" aria-label="View">
                 <button className={rendered ? "active" : ""} onClick={() => setRendered(true)}>
@@ -127,7 +138,10 @@ export function FilePreview({ target, onClose, onOpen, onNavigate, theme }: Prop
                 <button
                   key={i}
                   className={`pviz-outline-item ${s.parent ? "nested" : ""} ${range?.[0] === s.line ? "active" : ""}`}
-                  onClick={() => setRange([s.line, s.end_line])}
+                  onClick={() => {
+                    setRange([s.line, s.end_line]);
+                    setShowOutline(false);
+                  }}
                   onDoubleClick={() => onOpen(path, s.line)}
                   title={`${s.kind} · line ${s.line} (double-click to open in the editor)`}
                 >

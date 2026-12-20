@@ -6,7 +6,7 @@ components:
   label: CLI
   kind: module
   group: backend
-  description: Entry point. Subcommands serve (default), init, update (refresh agent instructions and schemas), setup, mcp, check and schema.
+  description: Entry point. Subcommands serve (default), init, update (refresh agent instructions and schemas), setup, mcp, check and schema. serve takes --host to choose the interface to listen on (default 127.0.0.1).
   files:
   - path: src/main.rs
     symbol: main
@@ -28,7 +28,7 @@ components:
   label: HTTP / WebSocket server
   kind: service
   group: backend
-  description: axum server. REST API, WebSocket push, watcher on .viz/ and on the repo (live activity), canvas proposals, commit of completed proposals, embedded frontend.
+  description: axum server. REST API, WebSocket push, watcher on .viz/ and on the repo (live activity), canvas proposals, commit of completed proposals, embedded frontend. Listens on 127.0.0.1 by default, or on the interface given with --host (warns that the API has no authentication).
   files:
   - src/server.rs
 - id: changeset
@@ -79,19 +79,20 @@ components:
   label: Canvas (Excalidraw)
   kind: module
   group: frontend
-  description: Main app. Renders the diagram, live activity glow, focus mode on hover/selection of a box (dims what is not connected to it), persists moved boxes and sketches, welcome screen, fuzzy search over file paths and component labels/descriptions that zooms on the matching box.
+  description: 'Main app. Renders the diagram, live activity glow, focus mode on hover/selection of a box (dims what is not connected to it), persists moved boxes and sketches, welcome screen, fuzzy search over file paths and component labels/descriptions that zooms on the matching box. Responsive: wide / medium / compact layout modes (compact = Excalidraw''s mobile breakpoints), with its own top bar on phones.'
   files:
   - frontend/src/main.tsx
   - frontend/src/App.tsx
   - frontend/src/FileSearch.tsx
   - frontend/src/fuzzy.ts
   - frontend/src/Logo.tsx
+  - frontend/src/layoutMode.ts
   - frontend/src/styles.css
 - id: panels
   label: Side panels
   kind: module
   group: frontend
-  description: Component details with linked files, recent activity, charts of the linked runs, file preview with symbol outline, syntax highlighting (Shiki, light/dark themes) and a rendered view for markdown files (GFM tables, highlighted code blocks, mermaid diagrams).
+  description: Component details with linked files, recent activity, charts of the linked runs, file preview with symbol outline, syntax highlighting (Shiki, light/dark themes) and a rendered view for markdown files (GFM tables, highlighted code blocks, mermaid diagrams). On phones the panels are bottom sheets and the file preview is full screen with a toggleable outline.
   files:
   - frontend/src/ComponentPanel.tsx
   - frontend/src/FilePreview.tsx

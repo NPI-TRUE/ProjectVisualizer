@@ -80,6 +80,11 @@ struct ServeArgs {
     /// Do not open the browser.
     #[arg(long)]
     no_open: bool,
+    /// Interface to listen on: an IP address (e.g. 0.0.0.0 for all, or this machine's LAN
+    /// address) or a host name. Default 127.0.0.1: only this machine. Opening it to the
+    /// network lets other devices (phones, tablets) use the UI; the API has no authentication.
+    #[arg(long)]
+    host: Option<String>,
     /// Project folder (default: searched upwards from the current folder).
     #[arg(long)]
     root: Option<PathBuf>,
@@ -312,6 +317,7 @@ async fn run_serve(args: ServeArgs) -> Result<()> {
         server::ServeOptions {
             port: args.port,
             open: !args.no_open,
+            host: args.host,
         },
     )
     .await

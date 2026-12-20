@@ -39,7 +39,7 @@ pviz                                   # starts the UI and opens the browser
 
 | Command | What it does |
 |---|---|
-| `pviz` / `pviz serve` | Starts the UI for the current repo (port 4747 or the first free one). Options: `--port`, `--no-open`, `--root` |
+| `pviz` / `pviz serve` | Starts the UI for the current repo (port 4747 or the first free one). Options: `--port`, `--no-open`, `--root`, `--host` (see below) |
 | `pviz init` | Creates `.viz/` and configures the agents. Options: `--name`, `--agents claude-code,codex,antigravity`, `--approval always\|optional\|never`. Safe to re-run: it only updates pviz's own parts |
 | `pviz update` | After installing a new pviz version: refreshes what pviz generated in the repo (pviz section of `AGENTS.md` / `CLAUDE.md`, Claude Code hooks, `.viz/schemas/`) for the agents listed in `config.yaml`, and prints what changed |
 | `pviz setup` | Registers pviz with the agents at user level (`--agents` to choose them) |
@@ -53,6 +53,13 @@ Several projects can be open at the same time: each instance takes its own port 
 ...) and the browser tab title (`pviz · <project>`) tells them apart. The running instance is
 recognized by asking it which project it serves (`GET /api/info`), so a stale `.server.json`
 left by a killed instance never redirects you to another project's UI.
+
+By default pviz listens only on `127.0.0.1`. To open the UI from another device (a phone or a
+tablet on the same network) choose the interface with `--host`: `pviz --host 0.0.0.0` (all
+interfaces) or `pviz --host 192.168.1.10` (one address), then browse to
+`http://<this machine's address>:<port>`. The UI adapts to small screens. The API has **no
+authentication**: whoever reaches that address can read the repo's files, change `.viz/`,
+commit and open files in your editor, so use it only on networks you trust.
 
 ## The `.viz/` folder
 
