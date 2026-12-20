@@ -157,6 +157,7 @@ export function ForkComponentPanel({ idea, component, onClose, onSelectComponent
           <h2>{component.label ?? component.id}</h2>
           <div className="pviz-meta">
             <code>{component.id}</code>
+            {readOnly && component.kind && <span className="pviz-tag">{component.kind}</span>}
             {group && (
               <button
                 className="pviz-tag muted pviz-tag-button"
@@ -192,83 +193,105 @@ export function ForkComponentPanel({ idea, component, onClose, onSelectComponent
       {locked && <p className="pviz-hint">The idea is {idea.state}: its fork is read-only.</p>}
       {!locked && viewOnly && <p className="pviz-hint">View mode: switch to Edit (top of the canvas) to change the idea.</p>}
 
-      <div className="pviz-form">
-        <label>
-          Label
-          <input
-            value={label}
-            disabled={readOnly}
-            onChange={(e) => setLabel(e.target.value)}
-            onBlur={() => saveText("label", label)}
-            onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-          />
-        </label>
-        <label>
-          Kind
-          <input
-            value={kind}
-            list="pviz-kinds"
-            disabled={readOnly}
-            placeholder="module, dataset, model, service…"
-            onChange={(e) => setKind(e.target.value)}
-            onBlur={() => saveText("kind", kind)}
-            onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-          />
-          <datalist id="pviz-kinds">
-            {kinds.map((k) => (
-              <option key={k} value={k} />
-            ))}
-          </datalist>
-        </label>
-        <label>
-          Group
-          <div className="pviz-row">
-            <select value={component.group ?? ""} disabled={readOnly} onChange={(e) => void changeGroup(e.target.value)}>
-              <option value="">(none)</option>
-              {arch.groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.label ?? g.id}
-                </option>
+      {readOnly ? (
+        <>
+          {component.description && <p className="pviz-description">{component.description}</p>}
+          <section>
+            <h3>Files</h3>
+            {(component.files ?? []).length === 0 && <p className="pviz-empty">No linked files.</p>}
+            <ul className="pviz-files">
+              {(component.files ?? []).map((f, i) => {
+                const path = typeof f === "string" ? f : f.path;
+                const symbol = typeof f === "string" ? undefined : f.symbol;
+                return (
+                  <li key={i} className="pviz-glob">
+                    {path}
+                    {symbol && <span className="pviz-symbol">::{symbol}</span>}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        </>
+      ) : (
+        <div className="pviz-form">
+          <label>
+            Label
+            <input
+              value={label}
+              disabled={readOnly}
+              onChange={(e) => setLabel(e.target.value)}
+              onBlur={() => saveText("label", label)}
+              onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+            />
+          </label>
+          <label>
+            Kind
+            <input
+              value={kind}
+              list="pviz-kinds"
+              disabled={readOnly}
+              placeholder="module, dataset, model, service…"
+              onChange={(e) => setKind(e.target.value)}
+              onBlur={() => saveText("kind", kind)}
+              onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+            />
+            <datalist id="pviz-kinds">
+              {kinds.map((k) => (
+                <option key={k} value={k} />
               ))}
-              <option value={NEW_GROUP}>New group…</option>
-            </select>
-            {group && !readOnly && (
-              <>
-                <button className="pviz-small-button" onClick={renameGroup} title="Rename the group">
-                  Rename
-                </button>
-                <button className="pviz-small-button" onClick={removeGroup} title="Remove the group">
-                  Remove
-                </button>
-              </>
-            )}
-          </div>
-        </label>
-        <label>
-          Description
-          <textarea
-            rows={3}
-            value={description}
-            disabled={readOnly}
-            onChange={(e) => setDescription(e.target.value)}
-            onBlur={() => saveText("description", description)}
-          />
-        </label>
-        <label>
-          Files <span className="pviz-hint">one per line: path, glob, or path::symbol</span>
-          <textarea
-            rows={3}
-            className="pviz-yaml"
-            value={files}
-            disabled={readOnly}
-            placeholder="Optional: the agent fills them in when implementing"
-            onChange={(e) => setFiles(e.target.value)}
-            onBlur={() => {
-              if (files.trim() !== filesText.trim()) void set({ files: textToFiles(files) });
-            }}
-          />
-        </label>
-      </div>
+            </datalist>
+          </label>
+          <label>
+            Group
+            <div className="pviz-row">
+              <select value={component.group ?? ""} disabled={readOnly} onChange={(e) => void changeGroup(e.target.value)}>
+                <option value="">(none)</option>
+                {arch.groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.label ?? g.id}
+                  </option>
+                ))}
+                <option value={NEW_GROUP}>New group…</option>
+              </select>
+              {group && !readOnly && (
+                <>
+                  <button className="pviz-small-button" onClick={renameGroup} title="Rename the group">
+                    Rename
+                  </button>
+                  <button className="pviz-small-button" onClick={removeGroup} title="Remove the group">
+                    Remove
+                  </button>
+                </>
+              )}
+            </div>
+          </label>
+          <label>
+            Description
+            <textarea
+              rows={3}
+              value={description}
+              disabled={readOnly}
+              onChange={(e) => setDescription(e.target.value)}
+              onBlur={() => saveText("description", description)}
+            />
+          </label>
+          <label>
+            Files <span className="pviz-hint">one per line: path, glob, or path::symbol</span>
+            <textarea
+              rows={3}
+              className="pviz-yaml"
+              value={files}
+              disabled={readOnly}
+              placeholder="Optional: the agent fills them in when implementing"
+              onChange={(e) => setFiles(e.target.value)}
+              onBlur={() => {
+                if (files.trim() !== filesText.trim()) void set({ files: textToFiles(files) });
+              }}
+            />
+          </label>
+        </div>
+      )}
 
       <section>
         <h3>Edges</h3>
