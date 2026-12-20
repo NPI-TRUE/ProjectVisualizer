@@ -1,0 +1,28 @@
+id: cs-0012
+title: 'Readable diagram: focus mode and edge labels only in focus'
+note: |-
+  On larger codebases the diagram gets cluttered: too many edges and labels at once, and the layer gap is widened to fit the longest label.
+  1) Focus mode: hovering or selecting a box (component or collapsed group) dims everything not directly connected to it (other boxes, edges, groups at low opacity), and highlights its incoming/outgoing edges. Escape or a click on empty canvas leaves focus. Applied on the existing scene (opacity only), without a new layout.
+  2) Edge labels only when needed: new `ui.edge_labels` option in config.yaml: `auto` (default: labels hidden in the normal view when there are more than ~12 visible edges), `always` (current behavior), `focus` (always hidden). Hidden labels are shown for the edges of the focused box and on hover of an edge. When labels are hidden, ELK no longer widens the gap between layers for them, so the diagram is more compact.
+origin: chat
+author: claude-code
+status: done
+created: 2026-12-20T15:51:09Z
+updated: 2026-12-20T15:58:15Z
+review:
+  decision: approve
+  at: 2026-12-20T15:51:27Z
+operations:
+- op: modify_component
+  id: diagram
+  set:
+    description: Architecture → Excalidraw elements, auto layout with ELK, manual positions from layout.json, collapsed groups, orthogonal routing of edges around moved boxes. Edge labels hidden in the normal view (ui.edge_labels) with compact layer spacing; focus styling (dimming non-neighbours, showing their labels) applied on the built scene.
+- op: modify_component
+  id: canvas
+  set:
+    description: Main app. Renders the diagram, live activity glow, focus mode on hover/selection of a box (dims what is not connected to it), persists moved boxes and sketches, welcome screen, file search that zooms on the box containing the file.
+- op: modify_component
+  id: model
+  set:
+    description: Types of the .viz/ files (config, architecture, layout), exported as JSON Schema. Config includes ui.edge_labels (auto / always / focus).
+baseline: {}

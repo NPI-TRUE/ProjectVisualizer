@@ -3,9 +3,9 @@
 // Generated elements have ids starting with `pviz:` so they can be told apart
 // from the user's free sketches, which are persisted separately.
 
-import { convertToExcalidrawElements } from "@excalidraw/excalidraw";
+import { convertToExcalidrawElements, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElementSkeleton } from "@excalidraw/excalidraw/data/transform";
-import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import type { ExcalidrawElement, ExcalidrawTextElement } from "@excalidraw/excalidraw/element/types";
 import ELK from "elkjs/lib/elk.bundled.js";
 import type { ElkNode } from "elkjs/lib/elk-api";
 
@@ -143,12 +143,35 @@ export interface Box {
 }
 
 export interface DiagramResult {
+  /** Every generated element, edge labels included: pass them through `styleScene`. */
   elements: ExcalidrawElement[];
   /** Position of every box, keyed by component id or collapsed group key. */
   boxes: Record<string, Box>;
   /** Components hidden in a collapsed group → key of the group's box. */
   hidden: Record<string, string>;
+  focus: FocusInfo;
 }
+
+/** What `styleScene` needs to know about the diagram to apply the focus. */
+export interface FocusInfo {
+  /** Node keys: visible components and collapsed groups. */
+  keys: Set<string>;
+  /** Arrow element id → node keys of its ends and id of its label, if any. */
+  edges: Map<string, { from: string; to: string; label?: string }>;
+  /** Edge labels as built, by element id. */
+  labels: Map<string, ExcalidrawTextElement>;
+  /** Labels are shown only for the edges of the focused box (and the hovered edge). */
+  labelsHidden: boolean;
+  /** Expanded group id → keys of its members. */
+  groups: Map<string, string[]>;
+  /** Opacity and stroke width of the generated elements as built, by element id. */
+  base: Map<string, { opacity: number; strokeWidth: number }>;
+}
+
+/** `ui.edge_labels` in config.yaml. */
+export type EdgeLabels = "auto" | "always" | "focus";
+/** With `edge_labels: auto`, labels are hidden outside of the focus above this many edges. */
+const AUTO_LABEL_EDGES = 12;
 
 const elk = new ELK();
 
@@ -198,8 +221,10 @@ async function autoLayout(
   edges: LayoutEdge[],
   sizes: Record<string, { width: number; height: number }>,
   factor: number,
+  withLabels: boolean,
 ) {
-  const labels = edges.filter((e) => e.label).map((e) => labelSize(e.label!));
+  // Hidden labels need no room: the layout is more compact.
+  const labels = withLabels ? edges.filter((e) => e.label).map((e) => labelSize(e.label!)) : [];
   const maxLabel = {
     width: Math.max(0, ...labels.map((l) => l.width)),
     height: Math.max(0, ...labels.map((l) => l.height)),
@@ -371,8 +396,17 @@ export async function buildDiagram(view: Overlay, layout: Layout, config: Config
     ...visible.map((c) => ({ id: c.id, group: c.group })),
     ...collapsed.map((g) => ({ id: g.key })),
   ];
+  const labelMode = config?.ui?.edge_labels ?? "auto";
+  const labelsHidden = labelMode === "focus" || (labelMode === "auto" && edges.length > AUTO_LABEL_EDGES);
   const auto = nodes.length
-    ? await autoLayout(nodes, arch.groups, edges, sizes, Math.min(3, Math.max(0.5, config?.ui?.spacing ?? 1)))
+    ? await autoLayout(
+        nodes,
+        arch.groups,
+        edges,
+        sizes,
+        Math.min(3, Math.max(0.5, config?.ui?.spacing ?? 1)),
+        !labelsHidden,
+      )
     : { positions: {}, routes: {} };
   const boxes: Record<string, Box> = {};
   for (const n of nodes) {
@@ -548,8 +582,159 @@ export async function buildDiagram(view: Overlay, layout: Layout, config: Config
     });
   });
 
-  const elements = convertToExcalidrawElements(skeletons, { regenerateIds: false });
-  return { elements: elements as ExcalidrawElement[], boxes, hidden };
+  const elements = convertToExcalidrawElements(skeletons, { regenerateIds: false }) as ExcalidrawElement[];
+
+  const focus: FocusInfo = {
+    keys: new Set(nodes.map((n) => n.id)),
+    edges: new Map(),
+    labels: new Map(),
+    labelsHidden,
+    groups: new Map(
+      arch.groups.map((g) => [g.id, visible.filter((c) => c.group === g.id).map((c) => c.id)] as const),
+    ),
+    base: new Map(),
+  };
+  const byIndex = new Map(edges.map((e) => [edgeElementId(e.index), e]));
+  for (const el of elements) {
+    focus.base.set(el.id, { opacity: el.opacity, strokeWidth: el.strokeWidth });
+    const e = byIndex.get(el.id);
+    if (e) focus.edges.set(el.id, { from: e.from, to: e.to, label: el.boundElements?.find((b) => b.type === "text")?.id });
+    if (el.type === "text" && el.containerId && byIndex.has(el.containerId)) focus.labels.set(el.id, el);
+  }
+  return { elements, boxes, hidden, focus };
+}
+
+/** What is in focus: a box (node key) and/or an edge under the pointer (arrow element id). */
+export interface Focus {
+  box: string | null;
+  edge: string | null;
+}
+
+/** Opacity factor of what is not connected to the focused box. */
+const DIM = 0.15;
+
+/** Node key of a box, of its label or of its badge; otherwise null. */
+function nodeKeyOf(el: ExcalidrawElement): string | null {
+  const cid = componentIdOf(el);
+  if (cid) return cid;
+  const gid = collapsedGroupIdOf(el);
+  if (gid) return groupNodeKey(gid);
+  return el.id.startsWith("pviz:b:") ? el.id.slice("pviz:b:".length) : null;
+}
+
+/** Id of the expanded group of a frame or of its header; otherwise null. */
+function frameGroupOf(el: ExcalidrawElement): string | null {
+  if (el.id.startsWith("pviz:g:")) return el.id.slice("pviz:g:".length);
+  return groupHeaderIdOf(el);
+}
+
+/**
+ * Applies the focus to the scene, without a new layout: what is not connected to the focused
+ * box is dimmed, its edges are drawn thicker, and the hidden edge labels are put back on the
+ * edges in focus. Hidden labels are taken off their arrows (Excalidraw cuts the arrow under a
+ * label even when it is transparent). Positions are left as they are in the scene. Returns the
+ * same array if nothing changes.
+ */
+export function styleScene(
+  scene: readonly ExcalidrawElement[],
+  info: FocusInfo,
+  focus: Focus,
+): readonly ExcalidrawElement[] {
+  const box = focus.box && info.keys.has(focus.box) ? focus.box : null;
+  const near = new Set<string>();
+  const incident = new Set<string>();
+  if (box) {
+    near.add(box);
+    for (const [id, e] of info.edges) {
+      if (e.from !== box && e.to !== box) continue;
+      incident.add(id);
+      near.add(e.from);
+      near.add(e.to);
+    }
+  }
+  const labelShown = (arrow: string) => !info.labelsHidden || incident.has(arrow) || arrow === focus.edge;
+
+  let changed = false;
+  const restyle = <T extends ExcalidrawElement>(el: T, dim: boolean, strong = false): T => {
+    const base = info.base.get(el.id) ?? el;
+    const opacity = dim ? Math.round(base.opacity * DIM) : base.opacity;
+    const strokeWidth = strong ? Math.max(base.strokeWidth, 2) : base.strokeWidth;
+    if (el.opacity === opacity && el.strokeWidth === strokeWidth) return el;
+    changed = true;
+    return newElementWith(el, { opacity, strokeWidth } as never);
+  };
+
+  const byId = new Map(scene.map((e) => [e.id, e]));
+  const out: ExcalidrawElement[] = [];
+  for (const el of scene) {
+    if (!isGenerated(el) || isActivityElement(el)) {
+      out.push(el);
+      continue;
+    }
+    if (info.labels.has(el.id)) {
+      // Label of an edge: added right after its arrow (below), when shown.
+      changed = true;
+      continue;
+    }
+    const edge = info.edges.get(el.id);
+    if (edge) {
+      const dim = !!box && !incident.has(el.id);
+      let arrow = restyle(el, dim, incident.has(el.id));
+      const label = edge.label ? info.labels.get(edge.label) : undefined;
+      const shown = !!label && labelShown(el.id);
+      const bound = el.boundElements ?? [];
+      if (label && bound.some((b) => b.id === label.id) !== shown) {
+        const rest = bound.filter((b) => b.id !== label.id);
+        changed = true;
+        arrow = newElementWith(arrow, {
+          boundElements: shown ? [...rest, { id: label.id, type: "text" as const }] : rest,
+        });
+      }
+      out.push(arrow);
+      if (label && shown) {
+        out.push(restyle((byId.get(label.id) as ExcalidrawTextElement | undefined) ?? label, dim));
+      }
+      continue;
+    }
+    let dim = false;
+    if (box) {
+      const key = nodeKeyOf(el);
+      const gid = key ? null : frameGroupOf(el);
+      if (key) dim = !near.has(key);
+      else if (gid) dim = !(info.groups.get(gid) ?? []).some((k) => near.has(k));
+    }
+    out.push(restyle(el, dim));
+  }
+  if (!changed) return scene;
+  // Labels removed and put back in the same place: nothing changed after all.
+  if (out.length === scene.length && out.every((e, i) => e === scene[i])) return scene;
+  return out;
+}
+
+/** Arrow element id of the generated edge within `tolerance` of the point, if any. */
+export function edgeAt(scene: readonly ExcalidrawElement[], info: FocusInfo, x: number, y: number, tolerance: number) {
+  let best: string | null = null;
+  let bestDistance = tolerance;
+  for (const el of scene) {
+    if (el.type !== "arrow" || !info.edges.has(el.id)) continue;
+    const pts = el.points.map(([px, py]) => ({ x: el.x + px, y: el.y + py }));
+    for (let i = 0; i < pts.length - 1; i++) {
+      const d = distanceToSegment({ x, y }, pts[i], pts[i + 1]);
+      if (d <= bestDistance) {
+        bestDistance = d;
+        best = el.id;
+      }
+    }
+  }
+  return best;
+}
+
+function distanceToSegment(p: Point, a: Point, b: Point) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0;
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
 }
 
 const GLOW_PAD = 10;

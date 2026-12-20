@@ -42,6 +42,7 @@ export interface Config {
     editor?: string;
     kinds?: Record<string, { color?: string; shape?: Shape }>;
     spacing?: number;
+    edge_labels?: "auto" | "always" | "focus";
   };
 }
 

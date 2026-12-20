@@ -90,6 +90,17 @@
           ],
           "format": "double"
         },
+        "edge_labels": {
+          "description": "When edge labels are shown. Hidden labels appear on the edges of the box under the\npointer (or selected) and on the edge under the pointer, and take no room in the layout.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EdgeLabels"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "kinds": {
           "description": "Visual style per component `kind`.",
           "type": "object",
@@ -98,6 +109,25 @@
           }
         }
       }
+    },
+    "EdgeLabels": {
+      "oneOf": [
+        {
+          "description": "Always shown, up to 12 edges on screen; above that, only in focus.",
+          "type": "string",
+          "const": "auto"
+        },
+        {
+          "description": "Always shown.",
+          "type": "string",
+          "const": "always"
+        },
+        {
+          "description": "Only in focus.",
+          "type": "string",
+          "const": "focus"
+        }
+      ]
     },
     "KindStyle": {
       "type": "object",

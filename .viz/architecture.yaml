@@ -14,7 +14,7 @@ components:
   label: Data model
   kind: module
   group: backend
-  description: Types of the .viz/ files (config, architecture, layout), exported as JSON Schema.
+  description: Types of the .viz/ files (config, architecture, layout), exported as JSON Schema. Config includes ui.edge_labels (auto / always / focus).
   files:
   - src/model.rs
 - id: project
@@ -71,7 +71,7 @@ components:
   label: Diagram builder
   kind: module
   group: frontend
-  description: Architecture → Excalidraw elements, auto layout with ELK, manual positions from layout.json, collapsed groups, orthogonal routing of edges around moved boxes.
+  description: Architecture → Excalidraw elements, auto layout with ELK, manual positions from layout.json, collapsed groups, orthogonal routing of edges around moved boxes. Edge labels hidden in the normal view (ui.edge_labels) with compact layer spacing; focus styling (dimming non-neighbours, showing their labels) applied on the built scene.
   files:
   - frontend/src/diagram.ts
   - frontend/src/routing.ts
@@ -79,7 +79,7 @@ components:
   label: Canvas (Excalidraw)
   kind: module
   group: frontend
-  description: Main app. Renders the diagram, live activity glow, persists moved boxes and sketches, welcome screen, file search that zooms on the box containing the file.
+  description: Main app. Renders the diagram, live activity glow, focus mode on hover/selection of a box (dims what is not connected to it), persists moved boxes and sketches, welcome screen, file search that zooms on the box containing the file.
   files:
   - frontend/src/main.tsx
   - frontend/src/App.tsx

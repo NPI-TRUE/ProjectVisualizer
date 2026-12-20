@@ -572,6 +572,11 @@ changeset. Whether canvas proposals are still needed will be re-evaluated after 
 - **Readability**: agents are asked for short labels (details go in `description`) and an
   overview of 5–20 components; the layout reserves room for edge labels, picks the orientation
   that fits the window, and `ui.spacing` scales all distances.
+- **Focus**: the box under the pointer (or whose panel is open) dims what is not connected to
+  it, applied to the scene (opacity, stroke width) without a new layout. Above 12 edges
+  (`ui.edge_labels: auto`) edge labels are shown only in focus and get no room in the layout;
+  hidden labels are taken off their arrows, since Excalidraw cuts the line under a label even
+  when it is transparent.
 - **Language**: everything (UI, messages, agent prompts, docs) is in English.
 - **Ideas, implementation notes**: every edit of a fork (panels, drawings) is sent as
   operations and applied by the server to the fork file, so concurrent edits never overwrite

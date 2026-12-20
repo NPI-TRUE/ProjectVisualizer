@@ -116,6 +116,7 @@ pub fn init(root: &Path, opts: &InitOptions) -> Result<Vec<String>> {
              ui:\n\
              \x20 autostart: false\n\
              \x20 # spacing: 1.5        # distance between boxes in the automatic layout (default 1)\n\
+             \x20 # edge_labels: auto   # auto | always | focus (labels only on the box under the pointer)\n\
              \x20 # editor: \"code -g {{path}}:{{line}}\"\n\
              \x20 # kinds:\n\
              \x20 #   experiment: {{ color: \"#ffec99\" }}\n\

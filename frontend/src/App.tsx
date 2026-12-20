@@ -24,11 +24,16 @@ import {
   collapsedGroupIdOf,
   componentElementId,
   componentIdOf,
+  edgeAt,
   groupHeaderIdOf,
+  groupNodeKey,
   groupShapeId,
   isActivityElement,
   isGenerated,
+  styleScene,
   type Box,
+  type Focus,
+  type FocusInfo,
 } from "./diagram";
 import { ComponentPanel, GroupPanel } from "./ComponentPanel";
 import { ProposalsPanel } from "./ProposalsPanel";
@@ -48,6 +53,11 @@ const GLOW_MS = 5000;
 const MAX_ACTIVITY = 300;
 /** How long the box found with the search stays highlighted. */
 const FLASH_MS = 1500;
+/** Delay before the focus follows the pointer, so that crossing boxes doesn't flicker. */
+const HOVER_DELAY_MS = 120;
+/** How close (screen pixels) the pointer must be to an edge to show its label. */
+const EDGE_HOVER_PX = 8;
+const NO_HOVER: Focus = { box: null, edge: null };
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
@@ -110,6 +120,15 @@ export default function App() {
   const glowTimerRef = useRef<ReturnType<typeof setTimeout>>();
   // Box found with the search: its key and until when (ms) it stays highlighted.
   const flashRef = useRef<{ key: string; until: number } | null>(null);
+  // Focus: what the last build knows about edges and labels, what is under the pointer
+  // (applied, and waiting for HOVER_DELAY_MS), and whether the focus of the open panel
+  // was dismissed (Escape, click on empty canvas).
+  const focusInfoRef = useRef<FocusInfo | null>(null);
+  const hoverRef = useRef<Focus>(NO_HOVER);
+  const pendingHoverRef = useRef<Focus>(NO_HOVER);
+  const hoverTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  const focusTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  const focusDismissedRef = useRef(false);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -125,6 +144,15 @@ export default function App() {
     return activityElements(boxes, glowKeys(), flashRef.current?.key);
   };
 
+  /** What is in focus: the box under the pointer, else the box whose panel is open. */
+  const focusNow = (): Focus => {
+    const { box, edge } = hoverRef.current;
+    if (box || focusDismissedRef.current) return { box, edge };
+    const cid = selectedRef.current;
+    const gid = selectedGroupRef.current;
+    return { box: cid ? (hiddenRef.current[cid] ?? cid) : gid ? groupNodeKey(gid) : null, edge };
+  };
+
   /** Rebuilds the generated diagram; sketches come from the server or from the current scene. */
   const render = useCallback(
     async (snap: Snapshot, sketchesFromServer: boolean) => {
@@ -132,7 +160,11 @@ export default function App() {
       const seq = ++renderSeqRef.current;
       const source = sourceOf(snap, forkRef.current);
       lastViewKeyRef.current = `${forkRef.current}:${JSON.stringify(source.view)}`;
-      const { elements: generated, boxes, hidden } = await buildDiagram(source.view, layoutRef.current, snap.config);
+      const { elements: generated, boxes, hidden, focus } = await buildDiagram(
+        source.view,
+        layoutRef.current,
+        snap.config,
+      );
       if (seq !== renderSeqRef.current) return; // a newer render started meanwhile
 
       let sketches: ExcalidrawElement[];
@@ -160,6 +192,7 @@ export default function App() {
 
       boxesRef.current = boxes;
       hiddenRef.current = hidden;
+      focusInfoRef.current = focus;
       generatedIdsRef.current = new Set(generated.map((e) => e.id));
       generatedTextsRef.current = new Map(
         generated.filter((e) => e.type === "text").map((e) => [e.id, (e as { originalText: string }).originalText]),
@@ -167,7 +200,7 @@ export default function App() {
 
       const glow = haloElements(boxes);
       excalidraw.updateScene({
-        elements: [...glow, ...generated, ...sketches],
+        elements: styleScene([...glow, ...generated, ...sketches], focus, focusNow()),
         captureUpdate: CaptureUpdateAction.NEVER,
       });
 
@@ -203,6 +236,96 @@ export default function App() {
   }, [excalidraw]);
 
   useEffect(() => () => clearTimeout(glowTimerRef.current), []);
+
+  /** Applies the current focus to the scene (opacity and labels only, no new layout). */
+  const applyFocus = useCallback(() => {
+    const info = focusInfoRef.current;
+    if (!excalidraw || !info) return;
+    clearTimeout(focusTimerRef.current);
+    const appState = excalidraw.getAppState();
+    // Don't replace the scene under the user's pointer.
+    if (appState.newElement || appState.editingTextElement || appState.selectedElementsAreBeingDragged) {
+      focusTimerRef.current = setTimeout(applyFocus, 300);
+      return;
+    }
+    const scene = excalidraw.getSceneElements();
+    const next = styleScene(scene, info, focusNow());
+    if (next !== scene) excalidraw.updateScene({ elements: next, captureUpdate: CaptureUpdateAction.NEVER });
+  }, [excalidraw]);
+
+  useEffect(
+    () => () => {
+      clearTimeout(focusTimerRef.current);
+      clearTimeout(hoverTimerRef.current);
+    },
+    [],
+  );
+
+  /** The focus follows the pointer after HOVER_DELAY_MS (at once if it goes back). */
+  const setHover = useCallback(
+    (next: Focus) => {
+      const same = (a: Focus) => a.box === next.box && a.edge === next.edge;
+      if (same(pendingHoverRef.current)) return;
+      pendingHoverRef.current = next;
+      clearTimeout(hoverTimerRef.current);
+      if (same(hoverRef.current)) return;
+      hoverTimerRef.current = setTimeout(() => {
+        hoverRef.current = next;
+        applyFocus();
+      }, HOVER_DELAY_MS);
+    },
+    [applyFocus],
+  );
+
+  const onPointerUpdate = useCallback(
+    ({ pointer, button }: { pointer: { x: number; y: number }; button: "down" | "up" }) => {
+      const info = focusInfoRef.current;
+      if (!excalidraw || !info || button === "down") return;
+      const appState = excalidraw.getAppState();
+      const tool = appState.activeTool.type;
+      if (tool !== "hand" && tool !== "selection") {
+        setHover(NO_HOVER);
+        return;
+      }
+      const { x, y } = pointer;
+      const scene = excalidraw.getSceneElements();
+      const hit = scene
+        .filter((el) => componentIdOf(el) || collapsedGroupIdOf(el))
+        .findLast((el) => x >= el.x && x <= el.x + el.width && y >= el.y && y <= el.y + el.height);
+      const cid = hit && componentIdOf(hit);
+      const gid = hit && collapsedGroupIdOf(hit);
+      const box = cid || (gid ? groupNodeKey(gid) : null);
+      const edge = box ? null : edgeAt(scene, info, x, y, EDGE_HOVER_PX / appState.zoom.value);
+      setHover({ box, edge });
+    },
+    [excalidraw, setHover],
+  );
+
+  /** Leaves the focus (Escape, click on empty canvas); the panel stays open. */
+  const dismissFocus = useCallback(() => {
+    focusDismissedRef.current = true;
+    clearTimeout(hoverTimerRef.current);
+    hoverRef.current = NO_HOVER;
+    pendingHoverRef.current = NO_HOVER;
+    applyFocus();
+  }, [applyFocus]);
+
+  // A box selected (panel opened): it gets the focus.
+  useEffect(() => {
+    focusDismissedRef.current = false;
+    applyFocus();
+  }, [selected, selectedGroup, applyFocus]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.key !== "Escape" || t?.closest("input, textarea, [contenteditable]")) return;
+      dismissFocus();
+    };
+    // Capture phase: Excalidraw stops Escape from bubbling.
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [dismissFocus]);
 
   // Tab title, to tell several pviz tabs apart.
   const projectName = project?.name;
@@ -295,10 +418,14 @@ export default function App() {
     const elements = excalidraw.getSceneElements();
     const present = new Map(elements.map((e) => [e.id, e]));
 
+    // Edge labels can be off the canvas: they are shown only in focus.
+    const labels = focusInfoRef.current?.labels;
+    const expected = (id: string) => present.has(id) || !labels?.has(id);
     const tampered =
-      [...generatedIdsRef.current].some((id) => !present.has(id)) ||
+      [...generatedIdsRef.current].some((id) => !present.has(id) && !labels?.has(id)) ||
       [...generatedTextsRef.current].some(
-        ([id, text]) => (present.get(id) as { originalText?: string } | undefined)?.originalText !== text,
+        ([id, text]) =>
+          expected(id) && (present.get(id) as { originalText?: string } | undefined)?.originalText !== text,
       );
 
     let moved = false;
@@ -498,18 +625,24 @@ export default function App() {
         void setCollapsed([down.header], true);
         return;
       }
-      if (!down.hand) return;
       const { x, y } = viewportCoordsToSceneCoords(e, excalidraw.getAppState());
       const hit = excalidraw
         .getSceneElements()
         .filter((el) => componentIdOf(el) || collapsedGroupIdOf(el))
         .findLast((el) => x >= el.x && x <= el.x + el.width && y >= el.y && y <= el.y + el.height);
+      if (!hit) dismissFocus();
+      else if (focusDismissedRef.current) {
+        // Clicked again on a box after leaving the focus: back in focus.
+        focusDismissedRef.current = false;
+        applyFocus();
+      }
+      if (!down.hand) return;
       const cid = hit && componentIdOf(hit);
       const gid = hit && collapsedGroupIdOf(hit);
       if (cid) openComponent(cid);
       else if (gid) openGroup(gid);
     },
-    [excalidraw, openComponent, openGroup, setCollapsed],
+    [excalidraw, openComponent, openGroup, setCollapsed, dismissFocus, applyFocus],
   );
 
   const closePanel = useCallback(() => {
@@ -690,10 +823,16 @@ export default function App() {
       className={`pviz-root theme-${theme} ${showIdeas ? (ideasCollapsed ? "pviz-ideas-collapsed" : "pviz-ideas-open") : ""} ${forkIdea ? "pviz-fork-mode" : ""}`}
       onPointerDownCapture={onPointerDownCapture}
       onPointerUpCapture={onPointerUpCapture}
+      // Off the canvas (panels, toolbars) nothing is under the pointer.
+      onPointerMoveCapture={(e) => {
+        if (!(e.target instanceof HTMLCanvasElement)) setHover(NO_HOVER);
+      }}
+      onPointerLeave={() => setHover(NO_HOVER)}
     >
       <Excalidraw
         excalidrawAPI={setExcalidraw}
         onChange={onChange}
+        onPointerUpdate={onPointerUpdate}
         langCode="en"
         name={project?.name ?? "pviz"}
         UIOptions={{

@@ -58,7 +58,7 @@ left by a killed instance never redirects you to another project's UI.
 
 | File | Written by | Content |
 |---|---|---|
-| `config.yaml` | user | name, approval mode, agents, styles per `kind`, editor, spacing, run sources |
+| `config.yaml` | user | name, approval mode, agents, styles per `kind`, editor, spacing, edge labels, run sources |
 | `architecture.yaml` | agent / user | components, edges, groups, linked files |
 | `layout.json` | UI | positions of boxes moved by hand, collapsed groups |
 | `sketches.excalidraw` | UI | free drawings on top of the diagram |
@@ -254,7 +254,14 @@ coming next.
   **Expand group**. *Menu → Collapse / Expand all groups*. The state is saved in
   `layout.json`; a collapsed box says when its components are in open proposals and glows
   with their live activity.
-- **Spacing**: the layout leaves room for edge labels and picks the orientation (horizontal or
+- **Focus**: hover a box (or click it to open its details) to dim everything that is not
+  connected to it; its edges are drawn thicker. `Esc` or a click on empty canvas leaves the
+  focus (the panel stays open).
+- **Edge labels**: with more than 12 edges on screen, labels are shown only on the edges of the
+  box in focus and on the edge under the pointer, and take no room in the layout (more compact
+  diagram). Set `ui.edge_labels` in `config.yaml`: `auto` (default), `always` or `focus`
+  (only in focus, whatever the size).
+- **Spacing**: the layout leaves room for the edge labels shown and picks the orientation (horizontal or
   vertical) that best fits the window. If the diagram is still too cramped, increase
   `ui.spacing` in `config.yaml` (default `1`, from `0.5` to `3`; e.g. `spacing: 1.5`).
 - **Browser tab**: the title shows the project name (`pviz · <project>`), to tell several pviz

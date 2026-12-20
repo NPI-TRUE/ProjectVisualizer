@@ -68,9 +68,26 @@ pub struct UiConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spacing: Option<f64>,
 
+    /// When edge labels are shown. Hidden labels appear on the edges of the box under the
+    /// pointer (or selected) and on the edge under the pointer, and take no room in the layout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edge_labels: Option<EdgeLabels>,
+
     /// Visual style per component `kind`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub kinds: BTreeMap<String, KindStyle>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum EdgeLabels {
+    /// Always shown, up to 12 edges on screen; above that, only in focus.
+    #[default]
+    Auto,
+    /// Always shown.
+    Always,
+    /// Only in focus.
+    Focus,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
