@@ -14,6 +14,8 @@ interface Props {
   onSelectComponent: (id: string) => void;
   onCollapseGroup: (groupId: string) => void;
   notify: (msg: string) => void;
+  /** The canvas is in view mode: the panel only shows the component. */
+  viewOnly?: boolean;
 }
 
 const NEW_GROUP = "\u0000new";
@@ -44,14 +46,14 @@ export function slugId(text: string) {
   return /^[0-9]/.test(s) ? `g_${s}` : s;
 }
 
-export function ForkComponentPanel({ idea, component, onClose, onSelectComponent, onCollapseGroup, notify }: Props) {
+export function ForkComponentPanel({ idea, component, onClose, onSelectComponent, onCollapseGroup, notify, viewOnly = false }: Props) {
   const fork = idea.fork!;
   const view = fork.view;
   const arch = fork.architecture;
   const locked = idea.state === "implementing" || idea.state === "integrated";
   const mark = view.components[component.id];
   const removed = mark?.state === "removed";
-  const readOnly = locked || removed;
+  const readOnly = locked || removed || viewOnly;
 
   const [label, setLabel] = useState(component.label ?? "");
   const [kind, setKind] = useState(component.kind ?? "");
@@ -178,7 +180,7 @@ export function ForkComponentPanel({ idea, component, onClose, onSelectComponent
             {mark.state === "added" ? "new in this idea" : mark.state === "removed" ? "removed in this idea" : "modified in this idea"}
           </b>
           {mark.fields && mark.fields.length > 0 && <div className="pviz-mark-title">Changed: {mark.fields.join(", ")}</div>}
-          {removed && !locked && (
+          {removed && !locked && !viewOnly && (
             <div className="pviz-row">
               <button className="pviz-small-button" onClick={restore}>
                 Restore
@@ -188,6 +190,7 @@ export function ForkComponentPanel({ idea, component, onClose, onSelectComponent
         </div>
       )}
       {locked && <p className="pviz-hint">The idea is {idea.state}: its fork is read-only.</p>}
+      {!locked && viewOnly && <p className="pviz-hint">View mode: switch to Edit (top of the canvas) to change the idea.</p>}
 
       <div className="pviz-form">
         <label>

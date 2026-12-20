@@ -158,7 +158,9 @@ could change: a space to think before deciding, separate from the proposals.
    to read it formatted).
 2. **Fork current architecture** copies the architecture into the idea. **Open on canvas**
    shows the fork instead of the real one (dashed orange frame, banner at the top), with your
-   changes marked like proposals: green new, orange modified, faded red removed.
+   changes marked like proposals: green new, orange modified, faded red removed. The eye
+   button next to the toolbar switches to view mode (pan and click boxes, nothing editable):
+   the toolbar folds away and the banner moves up next to **Edit**, which switches back.
 3. Change the fork by hand: click a box to edit it in the panel on the right (label, kind,
    group, description, files, edges; remove or restore it), or draw boxes with a text and
    arrows, select them and click **Add drawing to idea** (free text goes to the note). The

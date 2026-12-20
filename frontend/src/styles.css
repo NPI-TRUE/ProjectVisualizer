@@ -1296,17 +1296,29 @@ body,
   z-index: 3;
 }
 
+/* Banner of the idea (+ Edit in view mode), centered under the toolbar; in view mode the
+   toolbar folds away and the bar moves up in its place. */
+.pviz-fork-bar {
+  position: absolute;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: top 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.pviz-fork-bar.up {
+  top: 16px;
+}
+
 /* Same look as Excalidraw's islands (the toolbar above), but smaller. */
 .pviz-fork-banner {
   --pviz-island-shadow: 0px 0px 0.93px 0px rgba(0, 0, 0, 0.17), 0px 0px 3.13px 0px rgba(0, 0, 0, 0.08),
     0px 7px 14px 0px rgba(0, 0, 0, 0.05);
   --pviz-surface-low: #ececf4;
   --pviz-surface-high: #f1f0ff;
-  position: absolute;
-  top: 72px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 4;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1368,6 +1380,94 @@ body,
 }
 .pviz-fork-button:focus-visible {
   outline: 1px solid var(--pviz-accent);
+}
+
+/* Fork mode: edit / view switch. The eye is an island next to Excalidraw's toolbar (portal
+   into its row); Edit lives in the fork bar and unfolds there in view mode. */
+.pviz-view-toggle {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  align-self: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-left: 8px;
+  border-radius: 0.5rem;
+  background: var(--pviz-bg);
+  box-shadow: 0px 0px 0.93px 0px rgba(0, 0, 0, 0.17), 0px 0px 3.13px 0px rgba(0, 0, 0, 0.08),
+    0px 7px 14px 0px rgba(0, 0, 0, 0.05);
+  color: var(--pviz-fg);
+  font-size: 0.875rem;
+  cursor: pointer;
+  pointer-events: all;
+}
+.pviz-view-toggle:hover {
+  color: var(--pviz-accent);
+}
+.pviz-view-toggle:focus-visible {
+  outline: 1px solid var(--pviz-accent);
+}
+.pviz-view-toggle[disabled] {
+  pointer-events: none;
+}
+
+/* Folded (0 wide, the negative margin cancels the bar's gap) until view mode. */
+.pviz-view-toggle.pviz-edit-button {
+  width: auto;
+  max-width: 0;
+  margin-left: -8px;
+  padding: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  color: var(--pviz-accent);
+  transition:
+    max-width 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    margin-left 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    padding 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 200ms ease;
+}
+.pviz-fork-bar.up .pviz-edit-button {
+  max-width: 8rem;
+  margin-left: 0;
+  padding: 0 0.875rem 0 0.75rem;
+  opacity: 1;
+  pointer-events: all;
+}
+
+/* The toolbar folds towards its center before view mode, and unfolds after it. Animations
+   only while switching: a clip-path left on it would cut its dropdowns. */
+@keyframes pviz-toolbar-fold {
+  from {
+    clip-path: inset(-24px -24px -24px -24px);
+    opacity: 1;
+  }
+  to {
+    clip-path: inset(-24px 50% -24px 50%);
+    opacity: 0;
+  }
+}
+.pviz-toolbar-closing .App-toolbar-container {
+  animation: pviz-toolbar-fold 180ms ease-in forwards;
+}
+.pviz-toolbar-entering .App-toolbar-container {
+  animation: pviz-toolbar-fold 180ms ease-out reverse;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pviz-fork-bar,
+  .pviz-view-toggle.pviz-edit-button {
+    transition: none;
+  }
+  .pviz-toolbar-closing .App-toolbar-container,
+  .pviz-toolbar-entering .App-toolbar-container {
+    animation: none;
+  }
 }
 
 .pviz-fork-mode .pviz-toast {
