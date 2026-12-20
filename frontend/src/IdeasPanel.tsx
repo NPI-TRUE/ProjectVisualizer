@@ -1,9 +1,10 @@
 // Left sidebar with the user's ideas (DESIGN.md §7): notes about possible changes of the
 // architecture, each with an optional fork edited by hand.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { api, type Conflict, type Idea, type IdeaState, type Snapshot } from "./api";
+import { ConfirmDialog, type ConfirmOptions } from "./ConfirmDialog";
 import { STATUS_LABEL } from "./diagram";
 import { renderMarkdown } from "./markdown";
 import { OperationRow } from "./ProposalsPanel";
@@ -189,6 +190,8 @@ function IdeaDetail({
   notify,
 }: Props & { idea: Idea }) {
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState<ConfirmOptions | null>(null);
+  const closeConfirm = useCallback(() => setConfirming(null), []);
   const fork = idea.fork;
   const locked = idea.state === "implementing" || idea.state === "integrated";
   const onCanvas = forkId === idea.id;
@@ -402,12 +405,18 @@ function IdeaDetail({
           <button
             className="pviz-small-button"
             disabled={busy}
-            onClick={() => {
-              if (confirm("Remove the fork of this idea? The note stays.")) {
-                if (onCanvas) onShowFork(null);
-                void action("drop_fork", "Could not remove the fork");
-              }
-            }}
+            onClick={() =>
+              setConfirming({
+                title: "Remove fork",
+                message: <p>Remove the fork of this idea? The note stays.</p>,
+                confirmLabel: "Remove fork",
+                danger: true,
+                onConfirm: () => {
+                  if (onCanvas) onShowFork(null);
+                  void action("drop_fork", "Could not remove the fork");
+                },
+              })
+            }
           >
             Remove fork
           </button>
@@ -415,18 +424,43 @@ function IdeaDetail({
         <button
           className="pviz-small-button danger"
           disabled={busy}
-          onClick={() => {
-            const extra = idea.state === "implementing" ? " Its branch and proposal are not touched." : "";
-            if (confirm(`Delete the idea “${idea.title}”?${extra}`)) {
-              if (onCanvas) onShowFork(null);
-              onOpenIdea(null);
-              void run("Could not delete", () => api.ideas.remove(idea.id));
-            }
-          }}
+          onClick={() =>
+            setConfirming({
+              title: "Delete idea",
+              message: (
+                <>
+                  <p>
+                    Delete the idea <b>“{idea.title}”</b>? This cannot be undone.
+                  </p>
+                  {idea.state === "implementing" && (
+                    <p className="pviz-hint">Its branch and proposal are not touched.</p>
+                  )}
+                </>
+              ),
+              confirmLabel: "Delete",
+              danger: true,
+              onConfirm: () => {
+                if (onCanvas) onShowFork(null);
+                onOpenIdea(null);
+                void run("Could not delete", () => api.ideas.remove(idea.id));
+              },
+            })
+          }
         >
           Delete
         </button>
       </section>
+
+      {confirming && (
+        <ConfirmDialog
+          {...confirming}
+          onConfirm={() => {
+            setConfirming(null);
+            confirming.onConfirm();
+          }}
+          onCancel={closeConfirm}
+        />
+      )}
     </>
   );
 }

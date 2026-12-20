@@ -644,6 +644,20 @@ body,
   background: #2b8a3e;
   color: white;
 }
+.pviz-button.danger {
+  background: #e03131;
+  border-color: #e03131;
+  color: white;
+}
+.pviz-button.danger:hover {
+  background: #c92a2a;
+  border-color: #c92a2a;
+  color: white;
+}
+.pviz-button:focus-visible {
+  outline: 2px solid var(--pviz-muted);
+  outline-offset: 2px;
+}
 .pviz-button[disabled] {
   opacity: 0.5;
   pointer-events: none;
@@ -2273,4 +2287,14 @@ body,
 .pviz-md-img {
   color: var(--pviz-muted);
   font-style: italic;
+}
+
+/* ---------- confirm dialog ---------- */
+
+.pviz-confirm-dialog {
+  width: min(420px, 92vw);
+}
+.pviz-confirm-dialog .pviz-dialog-body p {
+  margin: 0 0 6px;
+  line-height: 1.45;
 }

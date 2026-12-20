@@ -1,0 +1,22 @@
+id: cs-0015
+title: Styled confirm dialog for idea Delete / Remove fork
+note: The user asked to replace the native browser confirm() used by the Delete and Remove fork buttons in the ideas panel with a confirmation dialog in pviz's style (red button for the destructive action).
+origin: chat
+author: claude-code
+status: done
+created: 2026-12-20T17:42:12Z
+updated: 2026-12-20T17:43:34Z
+review:
+  decision: approve
+  at: 2026-12-20T17:42:31Z
+operations:
+- op: modify_component
+  id: ideas_panel
+  set:
+    description: Left sidebar with the ideas and their notes (markdown preview), fork mode editor for components, edges and groups. Destructive actions (Delete, Remove fork) ask for confirmation in a styled dialog.
+    files:
+    - frontend/src/IdeasPanel.tsx
+    - frontend/src/ForkEditor.tsx
+    - frontend/src/ConfirmDialog.tsx
+    - frontend/src/markdown.ts
+baseline: {}

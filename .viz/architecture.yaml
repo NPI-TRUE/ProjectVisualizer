@@ -142,10 +142,11 @@ components:
   label: Ideas panel
   kind: module
   group: frontend
-  description: Left sidebar with the ideas and their notes (markdown preview), fork mode editor for components, edges and groups.
+  description: Left sidebar with the ideas and their notes (markdown preview), fork mode editor for components, edges and groups. Destructive actions (Delete, Remove fork) ask for confirmation in a styled dialog.
   files:
   - frontend/src/IdeasPanel.tsx
   - frontend/src/ForkEditor.tsx
+  - frontend/src/ConfirmDialog.tsx
   - frontend/src/markdown.ts
   origin: cs-0003
 - id: runs
