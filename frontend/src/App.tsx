@@ -108,16 +108,15 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [showIdeas, setShowIdeas] = useState(false);
-  const [ideasCollapsed, setIdeasCollapsed] = useState(false);
   const [openIdeaId, setOpenIdeaId] = useState<string | null>(null);
   // Idea whose fork is on the canvas (fork mode), null for the main architecture.
   const [forkId, setForkId] = useState<string | null>(null);
   const forkRef = useRef<string | null>(null);
   // Diagram last rendered, to skip re-renders when only the notes of the ideas changed.
   const lastViewKeyRef = useRef("");
-  // The ideas panel (expanded) covers the left of the canvas.
+  // The ideas panel covers the left of the canvas.
   const ideasPanelRef = useRef(false);
-  ideasPanelRef.current = showIdeas && !ideasCollapsed;
+  ideasPanelRef.current = showIdeas;
   // The canvas (main or an idea's fork) opens read-only (Excalidraw's view mode), to explore
   // it without moving or drawing anything by mistake; Edit unlocks it.
   // The switch is animated in steps: "closing" (the toolbar folds) → "view" (Excalidraw's view
@@ -858,7 +857,6 @@ export default function App() {
 
   const openIdeas = (ideaId: string | null = openIdeaId) => {
     setShowIdeas(true);
-    setIdeasCollapsed(false);
     setOpenIdeaId(ideaId);
   };
   const pendingCount = project?.changesets.filter((c) => c.status === "pending" || c.status === "draft").length ?? 0;
@@ -888,7 +886,7 @@ export default function App() {
   return (
     <div
       ref={rootRef}
-      className={`pviz-root theme-${theme} ${showIdeas ? (ideasCollapsed ? "pviz-ideas-collapsed" : "pviz-ideas-open") : ""} ${forkIdea ? "pviz-fork-mode" : ""} ${viewPhase === "closing" ? "pviz-toolbar-closing" : ""} ${viewPhase === "entering" ? "pviz-toolbar-entering" : ""}`}
+      className={`pviz-root theme-${theme} ${showIdeas ? "pviz-ideas-open" : ""} ${forkIdea ? "pviz-fork-mode" : ""} ${viewPhase === "closing" ? "pviz-toolbar-closing" : ""} ${viewPhase === "entering" ? "pviz-toolbar-entering" : ""}`}
       onPointerDownCapture={onPointerDownCapture}
       onPointerUpCapture={onPointerUpCapture}
       // Off the canvas (panels, toolbars) nothing is under the pointer.
@@ -1127,7 +1125,7 @@ export default function App() {
       {project?.initialized && (
         <button
           className={`pviz-chip-button pviz-ideas-chip ${showIdeas ? "active" : ""}`}
-          onClick={() => (showIdeas && !ideasCollapsed ? setShowIdeas(false) : openIdeas())}
+          onClick={() => (showIdeas ? setShowIdeas(false) : openIdeas())}
           title="Ideas: notes and experimental forks of the architecture"
         >
           Ideas
@@ -1142,8 +1140,6 @@ export default function App() {
           onOpenIdea={setOpenIdeaId}
           forkId={forkIdea ? forkId : null}
           onShowFork={(id) => void showFork(id)}
-          collapsed={ideasCollapsed}
-          onCollapse={setIdeasCollapsed}
           onClose={() => setShowIdeas(false)}
           onSelectComponent={(ideaId, cid) => void selectInIdea(ideaId, cid)}
           onShowProposals={() => {

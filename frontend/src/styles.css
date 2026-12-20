@@ -903,35 +903,6 @@ body,
   box-sizing: border-box;
 }
 
-.pviz-ideas-strip {
-  position: absolute;
-  top: 72px;
-  left: 16px;
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 6px;
-  max-height: 50vh;
-  border-radius: 10px;
-  background: var(--pviz-bg);
-  color: var(--pviz-fg);
-  box-shadow: var(--pviz-shadow);
-  cursor: pointer;
-}
-.pviz-ideas-strip:hover {
-  background: var(--pviz-hover);
-}
-.pviz-ideas-strip-title {
-  writing-mode: vertical-rl;
-  font-size: 0.85rem;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* Entrance animations for the Proposals, details and Ideas panels: a real slide from off the edge,
    decelerating; opacity only softens the first frames. */
 @keyframes pviz-slide-in-right {
@@ -979,9 +950,6 @@ body,
     pviz-slide-in-left 420ms var(--pviz-slide-ease),
     pviz-soften-in 160ms ease-out;
 }
-.pviz-ideas-strip {
-  animation: pviz-fade-in 150ms ease-out;
-}
 /* Switching between the idea list and a note: a soft fade of the content. */
 .pviz-ideas-panel > * {
   animation: pviz-fade-in 140ms ease-out;
@@ -990,8 +958,7 @@ body,
   .pviz-panel.pviz-proposals-panel,
   .pviz-panel.pviz-details-panel,
   .pviz-panel.pviz-ideas-panel,
-  .pviz-ideas-panel > *,
-  .pviz-ideas-strip {
+  .pviz-ideas-panel > * {
     animation: none;
   }
 }
@@ -999,9 +966,6 @@ body,
 /* Excalidraw's properties island (colors, stroke...) moves right of the ideas panel. */
 .pviz-root.pviz-ideas-open .excalidraw .App-menu__left {
   transform: translateX(calc(var(--pviz-ideas-width) + 8px));
-}
-.pviz-root.pviz-ideas-collapsed .excalidraw .App-menu__left {
-  transform: translateX(48px);
 }
 
 .pviz-header-buttons {

@@ -24,8 +24,6 @@ interface Props {
   /** Idea whose fork is shown on the canvas. */
   forkId: string | null;
   onShowFork: (id: string | null) => void;
-  collapsed: boolean;
-  onCollapse: (collapsed: boolean) => void;
   onClose: () => void;
   /** Selects a component of the idea's fork on the canvas (opening the fork if needed). */
   onSelectComponent: (ideaId: string, componentId: string) => void;
@@ -34,17 +32,8 @@ interface Props {
 }
 
 export function IdeasPanel(props: Props) {
-  const { project, openId, collapsed, onCollapse, onOpenIdea } = props;
+  const { project, openId, onOpenIdea } = props;
   const idea = project.ideas.find((i) => i.id === openId) ?? null;
-
-  if (collapsed) {
-    return (
-      <aside className="pviz-ideas-strip" onClick={() => onCollapse(false)} title="Show the ideas panel">
-        <span>💡</span>
-        <span className="pviz-ideas-strip-title">{idea ? idea.title : "Ideas"}</span>
-      </aside>
-    );
-  }
 
   return (
     <aside className="pviz-panel pviz-ideas-panel">
@@ -57,14 +46,11 @@ export function IdeasPanel(props: Props) {
   );
 }
 
-function PanelHeader({ title, onCollapse, onClose }: { title: string; onCollapse: () => void; onClose: () => void }) {
+function PanelHeader({ title, onClose }: { title: string; onClose: () => void }) {
   return (
     <header>
       <h2>{title}</h2>
       <div className="pviz-header-buttons">
-        <button className="pviz-icon-button" onClick={onCollapse} aria-label="Collapse" title="Collapse the panel">
-          «
-        </button>
         <button className="pviz-icon-button" onClick={onClose} aria-label="Close">
           ×
         </button>
@@ -77,7 +63,7 @@ function PanelHeader({ title, onCollapse, onClose }: { title: string; onCollapse
 // list
 // ---------------------------------------------------------------------------
 
-function IdeaList({ project, onOpen, onCollapse, onClose, notify }: Props & { onOpen: (id: string) => void }) {
+function IdeaList({ project, onOpen, onClose, notify }: Props & { onOpen: (id: string) => void }) {
   const [title, setTitle] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -103,7 +89,7 @@ function IdeaList({ project, onOpen, onCollapse, onClose, notify }: Props & { on
 
   return (
     <>
-      <PanelHeader title="Ideas" onCollapse={() => onCollapse(true)} onClose={onClose} />
+      <PanelHeader title="Ideas" onClose={onClose} />
       <p className="pviz-approval">
         Notes on how the architecture could change. Fork it to experiment by hand: the real one is not touched.
       </p>
@@ -197,7 +183,6 @@ function IdeaDetail({
   forkId,
   onShowFork,
   onOpenIdea,
-  onCollapse,
   onClose,
   onSelectComponent,
   onShowProposals,
@@ -240,9 +225,6 @@ function IdeaDetail({
           ← All ideas
         </button>
         <div className="pviz-header-buttons">
-          <button className="pviz-icon-button" onClick={() => onCollapse(true)} aria-label="Collapse" title="Collapse the panel">
-            «
-          </button>
           <button className="pviz-icon-button" onClick={onClose} aria-label="Close">
             ×
           </button>
