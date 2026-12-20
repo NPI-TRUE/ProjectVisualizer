@@ -1,0 +1,31 @@
+id: cs-0014
+title: Fuzzy search over files and component descriptions
+note: |-
+  User request: the search bar should match component labels and descriptions too, not only file names, and it should be fuzzy instead of exact substring matching.
+
+  Plan:
+  1. New frontend/src/fuzzy.ts with a small, dependency-free fzf-style scorer. Each query token must appear in order in the text (a subsequence). Bonuses for consecutive characters, word boundaries (/ _ - . space camelCase) and the start of the file name; penalties for gaps. It returns the score and the matched character positions so they can be highlighted.
+  2. Descriptions use word-level matching. Plain subsequence matching on long text would match nearly anything, so a token has to match a single word: as a prefix, as a subsequence inside that word, or with one typo (edit distance ≤1, only for tokens of 4+ chars).
+  3. FileSearch.tsx searches three fields, weighted file name > component label > path > description. Every query token must match in at least one field.
+  4. Results come in two sections: "Components" (label, plus a description snippet with the matched words highlighted) and then "Files" (as now, with the matched characters highlighted). Picking either kind selects the box and flashes it. Arrow keys and Enter move across both sections.
+  5. Placeholder becomes "Search files and components…" and the empty-state text is updated. docs/GUIDE.md describes the new behaviour.
+origin: chat
+author: claude-code
+status: done
+created: 2026-12-20T17:26:20Z
+updated: 2026-12-20T17:34:04Z
+review:
+  decision: approve
+  at: 2026-12-20T17:26:38Z
+operations:
+- op: modify_component
+  id: canvas
+  set:
+    description: Main app. Renders the diagram, live activity glow, focus mode on hover/selection of a box (dims what is not connected to it), persists moved boxes and sketches, welcome screen, fuzzy search over file paths and component labels/descriptions that zooms on the matching box.
+    files:
+    - frontend/src/main.tsx
+    - frontend/src/App.tsx
+    - frontend/src/FileSearch.tsx
+    - frontend/src/fuzzy.ts
+    - frontend/src/Logo.tsx
+    - frontend/src/styles.css

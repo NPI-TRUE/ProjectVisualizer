@@ -1864,6 +1864,39 @@ body,
   color: var(--pviz-accent);
 }
 
+.pviz-search-results li.pviz-search-section {
+  display: block;
+  padding: 6px 8px 2px;
+  cursor: default;
+  color: var(--pviz-muted);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.pviz-search-results li.pviz-search-comp {
+  grid-template-columns: 1fr auto;
+  row-gap: 2px;
+}
+
+.pviz-search-desc {
+  grid-column: 1 / -1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--pviz-muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.pviz-search-results mark {
+  background: none;
+  color: var(--pviz-accent);
+  font-weight: 700;
+}
+
 /* ---------- commit dialog ---------- */
 
 .pviz-commit-dialog {

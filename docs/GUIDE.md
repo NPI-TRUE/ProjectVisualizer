@@ -271,10 +271,14 @@ coming next.
   `ui.spacing` in `config.yaml` (default `1`, from `0.5` to `3`; e.g. `spacing: 1.5`).
 - **Browser tab**: the title shows the project name (`pviz · <project>`), to tell several pviz
   tabs apart.
-- **Search a file** (magnifier at the top right, or `/`): type part of a file name or path
-  (several words must all match); `↑`/`↓` and `Enter`, or a click, zoom on the box that
-  contains the file, highlighted for a moment, and open its details. A file in a collapsed
-  group expands the group.
+- **Search** (magnifier at the top right, or `/`): fuzzy search over the components (label,
+  id and description) and the files linked to them. The letters you type must appear in order
+  but not necessarily next to each other (`flsrch` finds `FileSearch.tsx`); in descriptions
+  each word must match a single word (prefix, letters in order, or one typo). Several words
+  must all match. Results are split into **Components** (with an excerpt of the description)
+  and **Files**, with the matched parts highlighted; `↑`/`↓` and `Enter`, or a click, zoom on
+  the box (for a file, the box that contains it), highlighted for a moment, and open its
+  details. A box in a collapsed group expands the group.
 - **Click a box**: description, linked files (preview and "Open" in the editor), recent
   activity on its files, incoming and outgoing edges, charts of its runs (see above). Files linked with a `symbol` open at its
   line.
