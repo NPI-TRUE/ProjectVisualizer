@@ -194,7 +194,7 @@ function CopyRefButton({ id }: { id: string }) {
   );
 }
 
-async function copyText(text: string) {
+export async function copyText(text: string) {
   if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
   // Fallback for non-secure contexts (e.g. the UI opened via a LAN address).
   const ta = document.createElement("textarea");

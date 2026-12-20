@@ -1918,6 +1918,11 @@ body,
   outline: 2px solid var(--pviz-accent);
   outline-offset: 1px;
 }
+.pviz-cs-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
 .pviz-ghost-button.pviz-cs-hide {
   margin-left: auto;
 }

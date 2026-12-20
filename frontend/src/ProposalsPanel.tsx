@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Changeset, CommitState, Operation, Snapshot } from "./api";
 import { CommitDialog } from "./CommitDialog";
+import { copyText } from "./ComponentPanel";
 import { MARK_STYLE, STATUS_LABEL } from "./diagram";
 
 interface Props {
@@ -151,7 +152,14 @@ export function ProposalsPanel({ project, onClose, onSelectComponent, onReview }
               <h3>History ({history.length})</h3>
             </summary>
             {history.map((c) => (
-              <ChangesetCard key={c.id} cs={c} onSelectComponent={onSelectComponent} compact commit={commits[c.id]} />
+              <ChangesetCard
+                key={c.id}
+                cs={c}
+                onSelectComponent={onSelectComponent}
+                compact
+                commit={commits[c.id]}
+                history
+              />
             ))}
           </details>
         </section>
@@ -180,6 +188,7 @@ function ChangesetCard({
   commit,
   hidden,
   onToggleHidden,
+  history,
 }: {
   cs: Changeset;
   onSelectComponent: (id: string) => void;
@@ -191,6 +200,8 @@ function ChangesetCard({
   /** Ready to commit, hidden by the user (shown only on request). */
   hidden?: boolean;
   onToggleHidden?: () => void;
+  /** A past proposal (History): shows the button that copies a recap prompt for the agent. */
+  history?: boolean;
 }) {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -248,6 +259,11 @@ function ChangesetCard({
           {cs.review.decision === "approve" ? "Approved" : "Rejected"}: “{cs.review.note}”
         </p>
       )}
+      {history && (
+        <div className="pviz-cs-footer">
+          <CopyPromptButton cs={cs} commit={commit} />
+        </div>
+      )}
       {onCommit && (
         <div className="pviz-cs-commit">
           <button className="pviz-button primary" onClick={onCommit}>
@@ -285,6 +301,90 @@ function ChangesetCard({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Copies a prompt that tells the agent what was done in a past proposal, so a new chat can pick
+ * up from there. Same feedback as "Copy ref": the label turns into "Copied ✓" for a moment.
+ */
+function CopyPromptButton({ cs, commit }: { cs: Changeset; commit?: CommitState }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  useEffect(() => {
+    if (state === "idle") return;
+    const t = setTimeout(() => setState("idle"), 1500);
+    return () => clearTimeout(t);
+  }, [state]);
+  return (
+    <button
+      className="pviz-ghost-button"
+      onClick={() => copyText(recapPrompt(cs, commit)).then(() => setState("copied"), () => setState("failed"))}
+      title="Copy a prompt that describes what was done in this proposal: paste it in the chat with your agent"
+    >
+      <CopyIcon />
+      {state === "copied" ? "Copied ✓" : state === "failed" ? "Copy failed" : "Copy prompt"}
+    </button>
+  );
+}
+
+/** Prompt for the agent describing a past proposal: what it changed, where to find the details. */
+function recapPrompt(cs: Changeset, commit?: CommitState): string {
+  const done = cs.status === "done";
+  const when = cs.updated ?? cs.created;
+  const lines = [
+    `Context: the pviz proposal ${cs.id} “${cs.title}” ${done ? "was implemented" : "was rejected and not implemented"}` +
+      (when ? ` (${formatDate(when)})` : "") +
+      ".",
+  ];
+  if (commit?.state === "committed") lines.push(`The code is in commit ${commit.sha}.`);
+  else if (commit?.state === "uncommitted") lines.push("The changes are not committed yet.");
+  if (cs.idea) lines.push(`It came from the pviz idea ${cs.idea}.`);
+  if (cs.note) lines.push("", "Description:", cs.note.trim());
+  if (cs.operations.length) {
+    lines.push("", done ? "Changes to the architecture:" : "Proposed changes to the architecture:");
+    for (const op of cs.operations) lines.push(`- ${operationText(op)}`);
+  }
+  if (cs.review?.note) lines.push("", `Review (${cs.review.decision === "approve" ? "approved" : "rejected"}): “${cs.review.note}”`);
+  lines.push(
+    "",
+    `Read it with the pviz tool get_changeset (id ${cs.id})` +
+      (commit?.state === "committed" ? ` and look at the diff of commit ${commit.sha}` : "") +
+      (done ? " to see what was done, then wait for my next request." : " to see what was proposed, then wait for my next request."),
+  );
+  return lines.join("\n");
+}
+
+/** One operation as plain text, for prompts (the panel renders it with OperationRow). */
+function operationText(op: Operation): string {
+  switch (op.op) {
+    case "add_component": {
+      const { id, label } = op.component;
+      return `added component ${id}${label && label !== id ? ` “${label}”` : ""}`;
+    }
+    case "modify_component":
+      return `modified component ${op.id}: ${Object.keys(op.set).join(", ")}`;
+    case "remove_component":
+      return `removed component ${op.id}`;
+    case "add_edge":
+      return `added edge ${op.edge.from} → ${op.edge.to}${op.edge.label ? ` (${op.edge.label})` : ""}`;
+    case "remove_edge":
+      return `removed edge ${op.edge.from} → ${op.edge.to}`;
+    case "add_group":
+      return `added group “${op.group.label ?? op.group.id}”`;
+    case "modify_group":
+      return `modified group ${op.id}: label${op.set.label ? ` “${op.set.label}”` : " removed"}`;
+    case "remove_group":
+      return `removed group ${op.id}`;
+  }
+}
+
+/** Two overlapping sheets, drawn with the current text color. */
+function CopyIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="9" y="9" width="12" height="12" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </svg>
   );
 }
 
