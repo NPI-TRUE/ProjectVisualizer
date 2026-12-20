@@ -977,6 +977,12 @@ body,
   }
 }
 
+/* Excalidraw's UI layer sits at z-index 4, under the panels (5): while a dropdown (the top-left
+   main menu) is open, lift the whole layer above them so the menu is not hidden by the ideas panel. */
+.pviz-root .excalidraw .layer-ui__wrapper:has(.dropdown-menu) {
+  z-index: 6;
+}
+
 /* Excalidraw's properties island (colors, stroke...) moves right of the ideas panel. */
 .pviz-root.pviz-ideas-open .excalidraw .App-menu__left {
   transform: translateX(calc(var(--pviz-ideas-width) + 8px));
