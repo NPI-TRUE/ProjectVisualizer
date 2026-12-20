@@ -1241,9 +1241,16 @@ body,
   padding-top: 12px;
   border-top: 1px solid var(--pviz-border);
 }
-.pviz-small-button.danger:hover {
+.pviz-small-button.danger {
+  background: #e03131;
   border-color: #e03131;
-  color: #e03131;
+  color: #fff;
+  font-weight: 500;
+}
+.pviz-small-button.danger:hover {
+  background: #c92a2a;
+  border-color: #c92a2a;
+  color: #fff;
 }
 .pviz-small-button[disabled] {
   opacity: 0.5;

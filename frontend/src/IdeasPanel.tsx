@@ -244,6 +244,31 @@ function IdeaDetail({
       </div>
       <StateLine idea={idea} branch={project.branch} onShowProposals={onShowProposals} />
 
+      <section>
+        <h3>Fork of the architecture</h3>
+        {!fork ? (
+          <>
+            <p className="pviz-hint">
+              Copy the current architecture into this idea and change it by hand: boxes, edges and groups. The real
+              architecture is not touched.
+            </p>
+            <button className="pviz-button primary" disabled={busy} onClick={() => action("fork", "Could not fork")}>
+              Fork current architecture
+            </button>
+          </>
+        ) : (
+          <div className="pviz-row">
+            <button
+              className={`pviz-button ${onCanvas ? "" : "primary"}`}
+              onClick={() => onShowFork(onCanvas ? null : idea.id)}
+            >
+              {onCanvas ? "Back to main" : "Open on canvas"}
+            </button>
+            {locked && <span className="pviz-hint">Read-only while {IDEA_STATE_LABEL[idea.state]}.</span>}
+          </div>
+        )}
+      </section>
+
       {fork && (
         <div className="pviz-tabs">
           <button className={tab === "note" ? "active" : ""} onClick={() => setTab("note")}>
@@ -260,89 +285,6 @@ function IdeaDetail({
       ) : (
         <NoteEditor idea={idea} notify={notify} />
       )}
-
-      <section>
-        <h3>Fork of the architecture</h3>
-        {!fork ? (
-          <>
-            <p className="pviz-hint">
-              Copy the current architecture into this idea and change it by hand: boxes, edges and groups. The real
-              architecture is not touched.
-            </p>
-            <button className="pviz-button primary" disabled={busy} onClick={() => action("fork", "Could not fork")}>
-              Fork current architecture
-            </button>
-          </>
-        ) : (
-          <>
-            <div className="pviz-row">
-              <button
-                className={`pviz-button ${onCanvas ? "" : "primary"}`}
-                onClick={() => onShowFork(onCanvas ? null : idea.id)}
-              >
-                {onCanvas ? "Back to main" : "Open on canvas"}
-              </button>
-              {locked && <span className="pviz-hint">Read-only while {IDEA_STATE_LABEL[idea.state]}.</span>}
-            </div>
-
-            {fork.behind > 0 && !locked && (
-              <div className="pviz-behind">
-                Main changed since the fork ({fork.behind} {fork.behind === 1 ? "change" : "changes"})
-                {fork.merge_conflicts > 0 && `, ${fork.merge_conflicts} on elements you changed too`}.
-                <button
-                  className="pviz-small-button"
-                  disabled={busy}
-                  onClick={() =>
-                    run("Could not update", async () => {
-                      const r = await api.ideas.action(idea.id, "update_from_main");
-                      notify(
-                        r.conflicts
-                          ? `Updated from main: ${r.conflicts} conflict(s) to review.`
-                          : "Updated from main.",
-                      );
-                    })
-                  }
-                >
-                  Update from main
-                </button>
-              </div>
-            )}
-
-            {fork.conflicts.length > 0 && (
-              <div className="pviz-conflicts">
-                <b>Conflicts with main</b>
-                <p className="pviz-hint">Changed both here and in main: your version is kept until you choose.</p>
-                <ul>
-                  {fork.conflicts.map((c, i) => (
-                    <ConflictRow
-                      key={`${c.kind}:${c.id}:${c.field ?? ""}`}
-                      conflict={c}
-                      disabled={busy || locked}
-                      onKeep={() => action("resolve", "Could not resolve", { index: i, take_theirs: false })}
-                      onTake={() => action("resolve", "Could not resolve", { index: i, take_theirs: true })}
-                    />
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            <h3>Changes ({fork.changes.length})</h3>
-            {fork.changes.length === 0 ? (
-              <p className="pviz-empty">
-                No changes yet. Open it on the canvas: click a box to edit it, or draw new boxes and arrows.
-              </p>
-            ) : (
-              <ul className="pviz-ops">
-                {fork.changes.map((op, i) => (
-                  <li key={i}>
-                    <OperationRow op={op} onSelectComponent={(cid) => onSelectComponent(idea.id, cid)} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        )}
-      </section>
 
       <section>
         <h3>Implement</h3>
@@ -380,6 +322,66 @@ function IdeaDetail({
           </p>
         )}
       </section>
+
+      {fork && (
+        <section>
+          {fork.behind > 0 && !locked && (
+            <div className="pviz-behind">
+              Main changed since the fork ({fork.behind} {fork.behind === 1 ? "change" : "changes"})
+              {fork.merge_conflicts > 0 && `, ${fork.merge_conflicts} on elements you changed too`}.
+              <button
+                className="pviz-small-button"
+                disabled={busy}
+                onClick={() =>
+                  run("Could not update", async () => {
+                    const r = await api.ideas.action(idea.id, "update_from_main");
+                    notify(
+                      r.conflicts
+                        ? `Updated from main: ${r.conflicts} conflict(s) to review.`
+                        : "Updated from main.",
+                    );
+                  })
+                }
+              >
+                Update from main
+              </button>
+            </div>
+          )}
+
+          {fork.conflicts.length > 0 && (
+            <div className="pviz-conflicts">
+              <b>Conflicts with main</b>
+              <p className="pviz-hint">Changed both here and in main: your version is kept until you choose.</p>
+              <ul>
+                {fork.conflicts.map((c, i) => (
+                  <ConflictRow
+                    key={`${c.kind}:${c.id}:${c.field ?? ""}`}
+                    conflict={c}
+                    disabled={busy || locked}
+                    onKeep={() => action("resolve", "Could not resolve", { index: i, take_theirs: false })}
+                    onTake={() => action("resolve", "Could not resolve", { index: i, take_theirs: true })}
+                  />
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <h3>Changes ({fork.changes.length})</h3>
+          {fork.changes.length === 0 ? (
+            <p className="pviz-empty">
+              No changes yet. Open it on the canvas: click a box to edit it, or draw new boxes and arrows.
+            </p>
+          ) : (
+            <ul className="pviz-ops">
+              {fork.changes.map((op, i) => (
+                <li key={i}>
+                  <OperationRow op={op} onSelectComponent={(cid) => onSelectComponent(idea.id, cid)} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
 
       <section className="pviz-idea-actions">
         <button
