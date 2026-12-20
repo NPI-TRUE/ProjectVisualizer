@@ -188,7 +188,6 @@ function IdeaDetail({
   onShowProposals,
   notify,
 }: Props & { idea: Idea }) {
-  const [tab, setTab] = useState<"note" | "yaml">("note");
   const [busy, setBusy] = useState(false);
   const fork = idea.fork;
   const locked = idea.state === "implementing" || idea.state === "integrated";
@@ -269,22 +268,7 @@ function IdeaDetail({
         )}
       </section>
 
-      {fork && (
-        <div className="pviz-tabs">
-          <button className={tab === "note" ? "active" : ""} onClick={() => setTab("note")}>
-            Note
-          </button>
-          <button className={tab === "yaml" ? "active" : ""} onClick={() => setTab("yaml")}>
-            Fork YAML
-          </button>
-        </div>
-      )}
-
-      {tab === "yaml" && fork ? (
-        <YamlEditor idea={idea} locked={locked} notify={notify} />
-      ) : (
-        <NoteEditor idea={idea} notify={notify} />
-      )}
+      <NoteEditor idea={idea} notify={notify} />
 
       <section>
         <h3>Implement</h3>
@@ -538,66 +522,6 @@ function NoteEditor({ idea, notify }: { idea: Idea; notify: (m: string) => void 
           }}
           onBlur={save}
         />
-      )}
-    </div>
-  );
-}
-
-function YamlEditor({ idea, locked, notify }: { idea: Idea; locked: boolean; notify: (m: string) => void }) {
-  const serverYaml = idea.fork?.yaml ?? "";
-  const [text, setText] = useState(serverYaml);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const baseRef = useRef(serverYaml);
-  const dirty = text !== baseRef.current;
-
-  useEffect(() => {
-    // Follow external changes (panels, canvas) unless the text is being edited.
-    if (!dirty) setText(serverYaml);
-    baseRef.current = serverYaml;
-  }, [serverYaml]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const save = async () => {
-    setBusy(true);
-    try {
-      await api.ideas.setArchitecture(idea.id, { yaml: text });
-      baseRef.current = text;
-      setError(null);
-      notify("Fork saved.");
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="pviz-note">
-      <textarea
-        className="pviz-yaml"
-        value={text}
-        rows={18}
-        spellCheck={false}
-        readOnly={locked}
-        onChange={(e) => setText(e.target.value)}
-      />
-      {error && <p className="pviz-hint warning">{error}</p>}
-      {!locked && (
-        <div className="pviz-row">
-          <button className="pviz-button primary" disabled={busy || !dirty} onClick={save}>
-            Save
-          </button>
-          <button
-            className="pviz-button"
-            disabled={busy || !dirty}
-            onClick={() => {
-              setText(baseRef.current);
-              setError(null);
-            }}
-          >
-            Discard
-          </button>
-        </div>
       )}
     </div>
   );

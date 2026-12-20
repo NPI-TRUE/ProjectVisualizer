@@ -1083,26 +1083,6 @@ body,
   outline: none;
 }
 
-.pviz-tabs {
-  display: flex;
-  gap: 4px;
-  margin: 14px 0 6px;
-  border-bottom: 1px solid var(--pviz-border);
-}
-.pviz-tabs button {
-  all: unset;
-  cursor: pointer;
-  padding: 4px 10px;
-  font-size: 0.85rem;
-  color: var(--pviz-muted);
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-}
-.pviz-tabs button.active {
-  color: var(--pviz-accent);
-  border-bottom-color: var(--pviz-accent);
-}
-
 .pviz-note {
   margin-top: 10px;
 }

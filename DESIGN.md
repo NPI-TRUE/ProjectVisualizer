@@ -528,7 +528,7 @@ changeset. Whether canvas proposals are still needed will be re-evaluated after 
 | ✅ **1 — Viewer** | `pviz serve`, watcher + WebSocket, Excalidraw + ELK rendering, `layout.json`, sidebar with files and "open in editor", homepage |
 | ✅ **2 — Agent loop** | `pviz mcp`, changesets + visual diff, approval panel, `approval` modes, generation of instructions/MCP config/hooks |
 | ✅ **3 — Consistency and canvas** | orphan files, live activity, proposals from the canvas, symbols via tree-sitter |
-| ✅ **4 — Ideas** | `.viz/ideas/`, left ideas panel with markdown notes, fork mode with diff and editable panels, YAML tab, update from main (3-way merge), `list_ideas`/`get_idea`/`implement_idea` with a branch per idea, promote to proposal. Later: direct editing on the canvas |
+| ✅ **4 — Ideas** | `.viz/ideas/`, left ideas panel with markdown notes, fork mode with diff and editable panels, update from main (3-way merge), `list_ideas`/`get_idea`/`implement_idea` with a branch per idea, promote to proposal. Later: direct editing on the canvas |
 | **5 — Experiments** | ✅ `pviz-jsonl`, charts in the component panel, `list_runs`/`get_run_summary`. Next: live charts (watcher on the run folders + incremental WebSocket messages), run comparison view, W&B adapter (local + API) |
 | **6 — Extras** | architecture timeline from git, CSV/TensorBoard adapters, Tauri packaging |
 
@@ -580,7 +580,7 @@ changeset. Whether canvas proposals are still needed will be re-evaluated after 
 - **Language**: everything (UI, messages, agent prompts, docs) is in English.
 - **Ideas, implementation notes**: every edit of a fork (panels, drawings) is sent as
   operations and applied by the server to the fork file, so concurrent edits never overwrite
-  each other; the YAML tab replaces the whole fork (validated first). The three-way merge works
+  each other. The three-way merge works
   per element and, for elements present on all sides, per field; edges are a set (no conflicts),
   dangling edges are dropped. `.git/HEAD` is watched so the UI follows branch switches.
 - **Ideas** (§7): the agent implements an idea in a branch of the **same working tree**

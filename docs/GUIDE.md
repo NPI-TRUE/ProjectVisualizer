@@ -163,7 +163,7 @@ could change: a space to think before deciding, separate from the proposals.
 3. Click **Edit** and change the fork by hand: click a box to edit it in the panel on the right
    (label, kind, group, description, files, edges; remove or restore it), or draw boxes with a
    text and arrows, select them and click **Add drawing to idea** (free text goes to the note).
-   The **Fork YAML** tab edits the whole fork as text. `.viz/architecture.yaml` is never touched.
+   `.viz/architecture.yaml` is never touched.
 4. When you like it, **Copy agent prompt** and paste it to your agent ("Implement the pviz idea
    idea-0003 …"). The agent calls `implement_idea`: pviz checks the working tree is clean,
    creates and switches to the branch `idea/<title>`, and creates a draft proposal with the
