@@ -283,7 +283,10 @@ coming next.
   `pviz:dataset`?"). The pviz instructions tell the agent to resolve it with `get_component`.
 - **File preview**: outline of the definitions (functions, classes, structs, methods...) for
   Rust, Python, JavaScript/TypeScript and Go, via tree-sitter. Click a symbol to jump to it,
-  double-click a symbol or a line to open the editor there.
+  double-click a symbol or a line to open the editor there. Code is syntax-highlighted (VS Code
+  grammars, for the common languages). Markdown files open rendered (tables, task lists,
+  highlighted code blocks, Mermaid diagrams); switch to *Source* for the raw text, follow
+  relative links to preview other files, double-click a block to open the editor at that line.
 - **Live activity**: when a file changes on disk (the agent, your editor, git...), the boxes it
   belongs to glow for a few seconds.
 - **Draw freely** with the Excalidraw tools: sketches are saved separately.

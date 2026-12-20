@@ -1232,7 +1232,13 @@ export default function App() {
         )}
 
       {preview && (
-        <FilePreview target={preview} onClose={() => setPreview(null)} onOpen={openInEditor} />
+        <FilePreview
+          target={preview}
+          theme={theme}
+          onClose={() => setPreview(null)}
+          onOpen={openInEditor}
+          onNavigate={(path) => setPreview({ path })}
+        />
       )}
 
       {draft && <CanvasProposalDialog draft={draft} onCancel={() => setDraft(null)} onCreate={createProposal} />}

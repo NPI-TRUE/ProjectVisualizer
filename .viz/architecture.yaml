@@ -90,10 +90,12 @@ components:
   label: Side panels
   kind: module
   group: frontend
-  description: Component details with linked files, recent activity, charts of the linked runs, file preview with symbol outline.
+  description: Component details with linked files, recent activity, charts of the linked runs, file preview with symbol outline, syntax highlighting (Shiki, light/dark themes) and a rendered view for markdown files (GFM tables, highlighted code blocks, mermaid diagrams).
   files:
   - frontend/src/ComponentPanel.tsx
   - frontend/src/FilePreview.tsx
+  - frontend/src/highlight.ts
+  - frontend/src/MarkdownView.tsx
 - id: proposals_panel
   label: Proposals panel
   kind: module

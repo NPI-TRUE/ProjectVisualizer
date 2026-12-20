@@ -1,0 +1,24 @@
+id: cs-0013
+title: 'File preview: rendered markdown + syntax highlighting'
+note: User asked for markdown rendering in the file preview and editor-like code highlighting. Adds Shiki (fine-grained, JS regex engine, lazy-loaded grammars) for highlighting and react-markdown + remark-gfm (+ lazily loaded mermaid) for a Preview/Source toggle on markdown files.
+origin: chat
+author: claude-code
+status: done
+created: 2026-12-20T17:10:42Z
+updated: 2026-12-20T17:19:51Z
+review:
+  decision: approve
+  at: 2026-12-20T17:13:06Z
+operations:
+- op: modify_component
+  id: panels
+  set:
+    description: Component details with linked files, recent activity, charts of the linked runs, file preview with symbol outline, syntax highlighting (Shiki, light/dark themes) and a rendered view for markdown files (GFM tables, highlighted code blocks, mermaid diagrams).
+    files:
+    - frontend/src/ComponentPanel.tsx
+    - frontend/src/FilePreview.tsx
+    - frontend/src/highlight.ts
+    - frontend/src/MarkdownView.tsx
+baseline:
+  frontend/package-lock.json: a6aa8d580220fc2ae9fa048650dfaa103d53384a
+  frontend/package.json: 8f84dc103ced0e77afcecfa01ece61caa4852e64
