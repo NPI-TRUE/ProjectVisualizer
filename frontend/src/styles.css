@@ -932,7 +932,7 @@ body,
   white-space: nowrap;
 }
 
-/* Entrance animations for the Proposals and Ideas panels: a real slide from off the edge,
+/* Entrance animations for the Proposals, details and Ideas panels: a real slide from off the edge,
    decelerating; opacity only softens the first frames. */
 @keyframes pviz-slide-in-right {
   from {
@@ -966,7 +966,8 @@ body,
     opacity: 1;
   }
 }
-.pviz-panel.pviz-proposals-panel {
+.pviz-panel.pviz-proposals-panel,
+.pviz-panel.pviz-details-panel {
   --pviz-slide-ease: cubic-bezier(0.16, 1, 0.3, 1); /* ease-out-expo: fast start, long settle */
   animation:
     pviz-slide-in-right 420ms var(--pviz-slide-ease),
@@ -987,6 +988,7 @@ body,
 }
 @media (prefers-reduced-motion: reduce) {
   .pviz-panel.pviz-proposals-panel,
+  .pviz-panel.pviz-details-panel,
   .pviz-panel.pviz-ideas-panel,
   .pviz-ideas-panel > *,
   .pviz-ideas-strip {

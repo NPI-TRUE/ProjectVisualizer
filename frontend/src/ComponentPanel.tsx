@@ -44,7 +44,7 @@ export function ComponentPanel({
   const files = project.files[component.id] ?? [];
 
   return (
-    <aside className="pviz-panel">
+    <aside className="pviz-panel pviz-details-panel">
       <header>
         <div>
           <h2>{component.label ?? component.id}</h2>
@@ -268,7 +268,7 @@ export function GroupPanel({ group, project, activity, onClose, onSelectComponen
   const recent = activity.filter((a) => a.components.some((c) => ids.has(c)));
 
   return (
-    <aside className="pviz-panel">
+    <aside className="pviz-panel pviz-details-panel">
       <header>
         <div>
           <h2>{group.label ?? group.id}</h2>
