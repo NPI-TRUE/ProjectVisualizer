@@ -220,8 +220,21 @@ function IdeaDetail({
   return (
     <>
       <div className="pviz-idea-nav">
-        <button className="pviz-link" onClick={() => onOpenIdea(null)}>
-          ← All ideas
+        <button className="pviz-back-button" onClick={() => onOpenIdea(null)}>
+          <svg
+            viewBox="0 0 24 24"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
+          All ideas
         </button>
         <div className="pviz-header-buttons">
           <button className="pviz-icon-button" onClick={onClose} aria-label="Close">
