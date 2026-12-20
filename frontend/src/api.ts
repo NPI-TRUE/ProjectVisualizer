@@ -121,6 +121,8 @@ export interface CommitPlan {
   files: CommitFile[];
   /** No baseline recorded: every changed file is pre-selected. */
   no_baseline: boolean;
+  /** `.viz/` is not versioned in this repo: its files are not pre-selected. */
+  viz_unversioned: boolean;
 }
 
 export interface Mark {

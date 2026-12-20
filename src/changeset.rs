@@ -698,15 +698,41 @@ pub fn commit_states(root: &Path, changesets: &[Changeset]) -> BTreeMap<String, 
             last_commit.entry(f.to_string()).or_insert_with(|| sha.to_string());
         }
     }
+    let recorded = recorded_commits(root);
     for cs in done {
         let file = rel(&cs.id);
-        if dirty.contains(&file) {
-            out.insert(cs.id.clone(), CommitState::Uncommitted);
-        } else if let Some(sha) = last_commit.get(&file) {
+        let dirty = dirty.contains(&file);
+        // A clean, committed file wins; otherwise the commit made from the dialog, which may
+        // have left the `.viz/` files out (e.g. `.viz/` is not versioned in this repo).
+        let sha = (!dirty).then(|| last_commit.get(&file)).flatten().or_else(|| recorded.get(&cs.id));
+        if let Some(sha) = sha {
             out.insert(cs.id.clone(), CommitState::Committed { sha: sha.clone() });
+        } else if dirty {
+            out.insert(cs.id.clone(), CommitState::Uncommitted);
         }
     }
     out
+}
+
+/// Where the commits made from the commit dialog are recorded (`cs id → short SHA`): inside
+/// the git dir, so it is local to the clone and never committed.
+fn recorded_commits_file(root: &Path) -> Option<PathBuf> {
+    let path = git_raw(root, &["rev-parse", "--git-path", "pviz/commits.json"], None).ok()?;
+    Some(root.join(path.trim_end_matches('\n')))
+}
+
+fn recorded_commits(root: &Path) -> BTreeMap<String, String> {
+    recorded_commits_file(root)
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+fn record_commit(root: &Path, id: &str, sha: &str) -> Result<()> {
+    let path = recorded_commits_file(root).ok_or_else(|| anyhow!("git rev-parse --git-path failed"))?;
+    let mut map = recorded_commits(root);
+    map.insert(id.to_string(), sha.to_string());
+    project::write_atomic(&path, &serde_json::to_vec_pretty(&map)?)
 }
 
 /// A file the commit of a changeset may include.
@@ -728,6 +754,8 @@ pub struct CommitPlan {
     /// The changeset has no baseline (implementation started without `in_progress`, or an
     /// older pviz): every changed file is pre-selected.
     pub no_baseline: bool,
+    /// No file of `.viz/` is tracked by git: its files are not pre-selected (listed last).
+    pub viz_unversioned: bool,
 }
 
 /// Proposed message and files for the commit of a completed changeset.
@@ -742,7 +770,11 @@ pub fn commit_plan(root: &Path, cs: &Changeset) -> Result<CommitPlan> {
     ];
     let paths: Vec<String> = dirty.iter().map(|(_, p)| p.clone()).collect();
     let now = cs.baseline.as_ref().map(|_| content_hashes(root, &paths)).unwrap_or_default();
-    let files = dirty
+    // A repo that does not version `.viz/`: its files stay out of the commit unless picked.
+    let viz_unversioned = git_raw(root, &["ls-files", "--", project::VIZ_DIR], None)
+        .is_ok_and(|out| out.trim().is_empty());
+    let in_viz = |p: &str| p.starts_with(&format!("{}/", project::VIZ_DIR));
+    let mut files: Vec<CommitFile> = dirty
         .into_iter()
         .map(|(code, path)| {
             let before = cs
@@ -750,17 +782,24 @@ pub fn commit_plan(root: &Path, cs: &Changeset) -> Result<CommitPlan> {
                 .as_ref()
                 .and_then(|b| b.get(&path))
                 .is_some_and(|h| now.get(&path) == Some(h));
-            let selected = always.contains(&path) || !before;
+            let selected = if viz_unversioned && in_viz(&path) {
+                false
+            } else {
+                always.contains(&path) || !before
+            };
             CommitFile { path, code, selected, before }
         })
         .collect();
+    if viz_unversioned {
+        files.sort_by_key(|f| in_viz(&f.path)); // stable: the rest keeps git's order
+    }
 
     let mut message = cs.title.trim().to_string();
     if let Some(summary) = cs.note.as_deref().map(first_sentence).filter(|n| !n.is_empty()) {
         message.push_str("\n\n");
         message.push_str(summary);
     }
-    Ok(CommitPlan { message, files, no_baseline: cs.baseline.is_none() })
+    Ok(CommitPlan { message, files, no_baseline: cs.baseline.is_none(), viz_unversioned })
 }
 
 /// First sentence (or first line) of a note: a concise commit message body.
@@ -796,5 +835,10 @@ pub fn commit(root: &Path, cs: &Changeset, message: &str, files: &[String]) -> R
     let mut commit = vec!["commit", "--quiet", "-F", "-", "--"];
     commit.extend(files.iter().map(String::as_str));
     git_raw(root, &commit, Some(message))?;
-    Ok(git_raw(root, &["rev-parse", "--short", "HEAD"], None)?.trim().to_string())
+    let sha = git_raw(root, &["rev-parse", "--short", "HEAD"], None)?.trim().to_string();
+    // Without this, a commit that leaves out `cs-NNNN.yaml` would keep it "ready to commit".
+    if let Err(e) = record_commit(root, &cs.id, &sha) {
+        tracing::warn!("cannot record the commit of {}: {e:#}", cs.id);
+    }
+    Ok(sha)
 }

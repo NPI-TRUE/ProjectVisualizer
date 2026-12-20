@@ -118,11 +118,12 @@ The typical flow:
 3. Approve or reject it from the panel, with an optional comment that the agent receives.
 4. The agent implements it (the proposal moves to *in progress*: solid stroke), then calls
    `complete_changeset`: the proposal is applied to `architecture.yaml`.
-5. In a git repo, the completed proposal waits in **Ready to commit** until its
-   `cs-NNNN.yaml` is committed. **Commit…** opens a dialog with the message (title of the
+5. In a git repo, the completed proposal waits in **Ready to commit** until it is committed
+   from the dialog (even if you leave the `.viz/` files out) or its `cs-NNNN.yaml` is committed. **Commit…** opens a dialog with the message (title of the
    proposal and the first sentence of its note, editable) and the changed files: those changed during the implementation are
    selected; those that already had the same uncommitted changes when the proposal went *in
-   progress* are not ("modified before this proposal"). Only the selected files are committed
+   progress* are not ("modified before this proposal"). In a repo that does not version `.viz/`,
+   the `.viz/` files are listed last and not selected. Only the selected files are committed
    (anything else you staged stays staged), nothing is pushed. Committing by hand works too: the
    proposal moves to the history, with the SHA of the commit, as soon as its file is committed. Cards you do not want
    to commit now can be hidden with **Hide**; "N hidden · Show" at the end of the section shows them

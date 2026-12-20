@@ -259,7 +259,10 @@ points, flags or data flows, even under an existing glob), not the agent's readi
 In the UI, a `done` changeset whose `cs-NNNN.yaml` is untracked or modified is "ready to commit";
 the commit dialog pre-selects the changed files except those still identical to the baseline,
 and the server commits only the selected paths (`git add -A -- <files>`, `git commit -- <files>`,
-no push). The commit state is derived from git, not stored: committing by hand works the same.
+no push). The commit state is derived from git (a committed `cs-NNNN.yaml`), so committing by hand
+works the same; commits made from the dialog are also recorded in the git dir
+(`.git/pviz/commits.json`, never committed), so a commit that leaves out the `.viz/` files (e.g. a
+repo that does not version `.viz/`) still moves the proposal to the history.
 
 **`pviz check`**: a CLI that exits with an error when there are inconsistencies. Usable by any
 agent, from pre-commit or from CI.

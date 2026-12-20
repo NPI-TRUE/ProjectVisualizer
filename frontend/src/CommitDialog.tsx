@@ -110,6 +110,11 @@ export function CommitDialog({ cs, onClose, onCommitted }: Props) {
                   without going through “in progress”): check the selection.
                 </p>
               )}
+              {plan.viz_unversioned && (
+                <p className="pviz-hint">
+                  <code>.viz/</code> is not versioned in this repo: its files are not selected.
+                </p>
+              )}
               <p className="pviz-hint">
                 Only the selected files are committed; anything else you staged stays staged. Nothing is pushed.
               </p>
