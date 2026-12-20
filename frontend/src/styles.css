@@ -932,6 +932,68 @@ body,
   white-space: nowrap;
 }
 
+/* Entrance animations for the Proposals and Ideas panels: a real slide from off the edge,
+   decelerating; opacity only softens the first frames. */
+@keyframes pviz-slide-in-right {
+  from {
+    transform: translateX(calc(100% + 16px));
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes pviz-slide-in-left {
+  from {
+    transform: translateX(calc(-100% - 16px));
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes pviz-soften-in {
+  from {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes pviz-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.pviz-panel.pviz-proposals-panel {
+  --pviz-slide-ease: cubic-bezier(0.16, 1, 0.3, 1); /* ease-out-expo: fast start, long settle */
+  animation:
+    pviz-slide-in-right 420ms var(--pviz-slide-ease),
+    pviz-soften-in 160ms ease-out;
+}
+.pviz-panel.pviz-ideas-panel {
+  --pviz-slide-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  animation:
+    pviz-slide-in-left 420ms var(--pviz-slide-ease),
+    pviz-soften-in 160ms ease-out;
+}
+.pviz-ideas-strip {
+  animation: pviz-fade-in 150ms ease-out;
+}
+/* Switching between the idea list and a note: a soft fade of the content. */
+.pviz-ideas-panel > * {
+  animation: pviz-fade-in 140ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pviz-panel.pviz-proposals-panel,
+  .pviz-panel.pviz-ideas-panel,
+  .pviz-ideas-panel > *,
+  .pviz-ideas-strip {
+    animation: none;
+  }
+}
+
 /* Excalidraw's properties island (colors, stroke...) moves right of the ideas panel. */
 .pviz-root.pviz-ideas-open .excalidraw .App-menu__left {
   transform: translateX(calc(var(--pviz-ideas-width) + 8px));
@@ -1608,6 +1670,54 @@ body,
   background: var(--island-bg-color, var(--pviz-bg));
   box-shadow: 0 0 0 2px var(--pviz-accent), var(--pviz-shadow);
   color: var(--pviz-muted);
+}
+
+/* The chip grows into the box: the box starts as wide as the chip (anchored on the right,
+   where the chip sits) and widens to its full size, decelerating. */
+@keyframes pviz-search-expand {
+  from {
+    width: 116px;
+  }
+  to {
+    width: 240px;
+  }
+}
+/* Closing plays the same movement backwards: the box shrinks back into the chip. */
+@keyframes pviz-search-collapse {
+  from {
+    width: 240px;
+  }
+  to {
+    width: 116px;
+  }
+}
+.pviz-search-box {
+  overflow: hidden;
+  animation: pviz-search-expand 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.pviz-search-box.closing {
+  /* Mirror of the opening curve, so the movement is the same played in reverse. */
+  animation: pviz-search-collapse 320ms cubic-bezier(0.7, 0, 0.84, 0) forwards;
+  pointer-events: none;
+}
+@keyframes pviz-search-results-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.pviz-search-results {
+  animation: pviz-search-results-in 160ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pviz-search-box,
+  .pviz-search-results {
+    animation: none;
+  }
 }
 
 .pviz-root .pviz-search-box input {

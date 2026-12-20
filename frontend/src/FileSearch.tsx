@@ -51,6 +51,8 @@ export function FileSearch({
   onPick: (componentId: string, path: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  // While closing, the box stays mounted to play the collapse animation; it unmounts at its end.
+  const [closing, setClosing] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -72,6 +74,22 @@ export function FileSearch({
 
   useEffect(() => setActive(0), [query]);
 
+  const show = () => {
+    setOpen(true);
+    setClosing(false);
+  };
+  const close = () => {
+    if (!open) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setOpen(false);
+    else setClosing(true);
+  };
+  const onBoxAnimationEnd = (e: React.AnimationEvent) => {
+    if (closing && e.animationName === "pviz-search-collapse") {
+      setOpen(false);
+      setClosing(false);
+    }
+  };
+
   useEffect(() => {
     if (open) inputRef.current?.select();
   }, [open]);
@@ -82,7 +100,7 @@ export function FileSearch({
       if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
       e.preventDefault();
       e.stopPropagation();
-      setOpen(true);
+      show();
       inputRef.current?.select();
     };
     window.addEventListener("keydown", onKey, true);
@@ -93,7 +111,7 @@ export function FileSearch({
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+      if (!rootRef.current?.contains(e.target as Node)) close();
     };
     window.addEventListener("pointerdown", onDown, true);
     return () => window.removeEventListener("pointerdown", onDown, true);
@@ -104,7 +122,7 @@ export function FileSearch({
   }, [active]);
 
   const pick = (h: Hit) => {
-    setOpen(false);
+    close();
     inputRef.current?.blur();
     onPick(h.component.id, h.path);
   };
@@ -113,7 +131,7 @@ export function FileSearch({
     // Keep Excalidraw's shortcuts away from what is typed here.
     e.stopPropagation();
     if (e.key === "Escape") {
-      setOpen(false);
+      close();
       inputRef.current?.blur();
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
@@ -134,11 +152,11 @@ export function FileSearch({
   return (
     <div className="pviz-search" ref={rootRef}>
       {!open ? (
-        <button className="pviz-chip-button pviz-search-chip" onClick={() => setOpen(true)} title="Search a file (/)">
+        <button className="pviz-chip-button pviz-search-chip" onClick={show} title="Search a file (/)">
           <SearchIcon />
         </button>
       ) : (
-        <div className="pviz-search-box">
+        <div className={`pviz-search-box ${closing ? "closing" : ""}`} onAnimationEnd={onBoxAnimationEnd}>
           <SearchIcon />
           <input
             ref={inputRef}
@@ -151,7 +169,7 @@ export function FileSearch({
           />
         </div>
       )}
-      {open && q && (
+      {open && !closing && q && (
         <ul className="pviz-search-results" ref={listRef}>
           {results.length === 0 && (
             <li className="pviz-search-empty">

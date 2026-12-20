@@ -76,7 +76,7 @@ export function ProposalsPanel({ project, onClose, onSelectComponent, onReview }
   }, [hidden, commits, setHidden]);
 
   return (
-    <aside className="pviz-panel">
+    <aside className="pviz-panel pviz-proposals-panel">
       <header>
         <div>
           <h2>Proposals</h2>
