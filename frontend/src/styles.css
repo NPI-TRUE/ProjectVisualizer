@@ -983,6 +983,27 @@ body,
   z-index: 6;
 }
 
+/* Opening the top-left main menu: it unfolds from the burger button, fading in. */
+@keyframes pviz-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.pviz-root .excalidraw .main-menu-trigger + .dropdown-menu {
+  transform-origin: top left;
+  animation: pviz-menu-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pviz-root .excalidraw .main-menu-trigger + .dropdown-menu {
+    animation: none;
+  }
+}
+
 /* Excalidraw's properties island (colors, stroke...) moves right of the ideas panel. */
 .pviz-root.pviz-ideas-open .excalidraw .App-menu__left {
   transform: translateX(calc(var(--pviz-ideas-width) + 8px));
