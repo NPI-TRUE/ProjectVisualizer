@@ -13,8 +13,12 @@
   "dependencies": {
     "@excalidraw/excalidraw": "^0.18.1",
     "elkjs": "^0.12.2",
+    "mermaid": "^11.17.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "shiki": "^4.6.1",
     "uplot": "^1.6.32"
   },
   "devDependencies": {
