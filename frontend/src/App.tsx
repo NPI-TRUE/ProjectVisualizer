@@ -861,6 +861,7 @@ export default function App() {
   };
   const pendingCount = project?.changesets.filter((c) => c.status === "pending" || c.status === "draft").length ?? 0;
   const openCount = project?.changesets.filter((c) => c.status === "approved" || c.status === "in_progress").length ?? 0;
+  useBusyFavicon(openCount > 0);
 
   const toggleProposals = () => {
     selectedRef.current = null;
@@ -1246,6 +1247,46 @@ export default function App() {
       {toast && <div className="pviz-toast">{toast}</div>}
     </div>
   );
+}
+
+/** Period of the tab icon pulse, in ms. */
+const FAVICON_PULSE_MS = 2000;
+
+/**
+ * While `busy` (a proposal is being implemented), the tab icon fades in and out slowly,
+ * so a pviz tab in the background shows that an agent is at work in its project.
+ * Browsers do not animate favicons, so the frames are swapped by hand. Background tabs
+ * throttle timers to about once a second: the fade then degrades into a slow blink.
+ */
+function useBusyFavicon(busy: boolean) {
+  useEffect(() => {
+    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (!busy || !link) return;
+    const original = link.href;
+    let cancelled = false;
+    let timer: number | undefined;
+    fetch(original)
+      .then((res) => res.text())
+      .then((svg) => {
+        if (cancelled) return;
+        let last = "";
+        const tick = () => {
+          const phase = (Date.now() % FAVICON_PULSE_MS) / FAVICON_PULSE_MS;
+          const opacity = (0.25 + 0.75 * (0.5 + 0.5 * Math.cos(2 * Math.PI * phase))).toFixed(1);
+          if (opacity === last) return;
+          last = opacity;
+          link.href = "data:image/svg+xml," + encodeURIComponent(svg.replace("<g ", `<g opacity="${opacity}" `));
+        };
+        tick();
+        timer = window.setInterval(tick, 100);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      link.href = original;
+    };
+  }, [busy]);
 }
 
 /** Sketch document in Excalidraw file format, with only the files actually used. */
