@@ -1355,6 +1355,15 @@ body,
   color: var(--pviz-accent);
 }
 
+/* The main architecture's banner: same card, no button on the right. */
+.pviz-fork-banner.main {
+  padding-right: 12px;
+  height: 2.5rem;
+}
+.pviz-fork-banner.main .pviz-fork-label {
+  color: var(--pviz-accent);
+}
+
 .pviz-fork-meta {
   flex: none;
   color: var(--pviz-muted);

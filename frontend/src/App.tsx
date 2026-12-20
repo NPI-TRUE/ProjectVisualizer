@@ -118,14 +118,17 @@ export default function App() {
   // The ideas panel (expanded) covers the left of the canvas.
   const ideasPanelRef = useRef(false);
   ideasPanelRef.current = showIdeas && !ideasCollapsed;
-  // Fork mode only: the idea is shown read-only (Excalidraw's view mode), to explore it
-  // without moving or drawing anything by mistake.
+  // The canvas (main or an idea's fork) opens read-only (Excalidraw's view mode), to explore
+  // it without moving or drawing anything by mistake; Edit unlocks it.
   // The switch is animated in steps: "closing" (the toolbar folds) → "view" (Excalidraw's view
-  // mode, the idea's banner moves up next to Edit) → "leaving" (the banner moves back down) →
-  // "entering" (the toolbar unfolds) → "edit".
-  const [viewPhase, setViewPhase] = useState<ViewPhase>("edit");
+  // mode, Edit — and the idea's banner — move up in place of the toolbar) → "leaving" (they move
+  // back down) → "entering" (the toolbar unfolds) → "edit".
+  const [viewPhase, setViewPhase] = useState<ViewPhase>("view");
   const viewPhaseTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const viewing = forkId !== null && (viewPhase === "view" || viewPhase === "leaving");
+  // Not before `pviz init`: the empty canvas is the place to start from. While connecting the
+  // project is unknown: view mode, so the toolbar doesn't flash on startup.
+  const canView = project?.initialized ?? true;
+  const viewing = canView && (viewPhase === "view" || viewPhase === "leaving");
   const viewModeRef = useRef(false);
   viewModeRef.current = viewing;
   const rootRef = useRef<HTMLDivElement>(null);
@@ -376,19 +379,15 @@ export default function App() {
   useEffect(() => () => clearTimeout(viewPhaseTimerRef.current), []);
 
   // Follow Excalidraw's toolbar row (it is unmounted in view mode and remounted after).
-  const forkMode = forkId !== null;
   useEffect(() => {
     const root = rootRef.current;
-    if (!root || !forkMode) {
-      setToolbarSlot(null);
-      return;
-    }
+    if (!root) return;
     const find = () => setToolbarSlot(root.querySelector<HTMLElement>(".App-toolbar-container"));
     find();
     const observer = new MutationObserver(find);
     observer.observe(root, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [forkMode]);
+  }, []);
 
   // Tab title, to tell several pviz tabs apart.
   const projectName = project?.name;
@@ -738,11 +737,9 @@ export default function App() {
       excalidraw?.updateScene({ appState: { selectedElementIds: {} }, captureUpdate: CaptureUpdateAction.NEVER });
       forkRef.current = ideaId && forkOf(snap, ideaId) ? ideaId : null;
       setForkId(forkRef.current);
-      // The main architecture is always editable: next idea opens in edit mode again.
-      if (!forkRef.current) {
-        clearTimeout(viewPhaseTimerRef.current);
-        setViewPhase("edit");
-      }
+      // Whatever is opened (an idea or main) starts in view mode.
+      clearTimeout(viewPhaseTimerRef.current);
+      setViewPhase("view");
       selectedRef.current = null;
       selectedGroupRef.current = null;
       setSelected(null);
@@ -891,7 +888,7 @@ export default function App() {
   return (
     <div
       ref={rootRef}
-      className={`pviz-root theme-${theme} ${showIdeas ? (ideasCollapsed ? "pviz-ideas-collapsed" : "pviz-ideas-open") : ""} ${forkIdea ? "pviz-fork-mode" : ""} ${forkIdea && viewPhase === "closing" ? "pviz-toolbar-closing" : ""} ${forkIdea && viewPhase === "entering" ? "pviz-toolbar-entering" : ""}`}
+      className={`pviz-root theme-${theme} ${showIdeas ? (ideasCollapsed ? "pviz-ideas-collapsed" : "pviz-ideas-open") : ""} ${forkIdea ? "pviz-fork-mode" : ""} ${viewPhase === "closing" ? "pviz-toolbar-closing" : ""} ${viewPhase === "entering" ? "pviz-toolbar-entering" : ""}`}
       onPointerDownCapture={onPointerDownCapture}
       onPointerUpCapture={onPointerUpCapture}
       // Off the canvas (panels, toolbars) nothing is under the pointer.
@@ -1156,39 +1153,62 @@ export default function App() {
         />
       )}
 
-      {forkIdea && (
+      {project?.initialized && (
         <div className={`pviz-fork-bar ${viewing && viewPhase === "view" ? "up" : ""}`}>
-          <div
-            className="pviz-fork-banner"
-            title={
-              forkLocked
-                ? "The idea is being implemented: its fork is read-only"
-                : viewing
-                  ? "You are viewing the fork of an idea: switch to Edit to change it"
-                  : "You are editing the fork of an idea: changes don't touch the main architecture"
-            }
-          >
-            <span className="pviz-fork-label">Idea</span>
-            <button className="pviz-fork-title" onClick={() => openIdeas(forkIdea.id)} title="Open the note">
-              {forkIdea.title}
-            </button>
-            <span className="pviz-fork-meta">
-              {forkLocked
-                ? "read-only"
-                : (() => {
-                    const n = forkIdea.fork?.changes.length ?? 0;
-                    return n ? `${n} ${n === 1 ? "change" : "changes"}` : "no changes";
-                  })()}
-            </span>
-            <button className="pviz-fork-button" onClick={() => void showFork(null)}>
-              Back to main
-            </button>
-          </div>
-          {/* View mode hides the toolbar: Edit sits right of the banner, which moved up. */}
+          {forkIdea && (
+            <div
+              className="pviz-fork-banner"
+              title={
+                forkLocked
+                  ? "The idea is being implemented: its fork is read-only"
+                  : viewing
+                    ? "You are viewing the fork of an idea: switch to Edit to change it"
+                    : "You are editing the fork of an idea: changes don't touch the main architecture"
+              }
+            >
+              <span className="pviz-fork-label">Idea</span>
+              <button className="pviz-fork-title" onClick={() => openIdeas(forkIdea.id)} title="Open the note">
+                {forkIdea.title}
+              </button>
+              <span className="pviz-fork-meta">
+                {forkLocked
+                  ? "read-only"
+                  : (() => {
+                      const n = forkIdea.fork?.changes.length ?? 0;
+                      return n ? `${n} ${n === 1 ? "change" : "changes"}` : "no changes";
+                    })()}
+              </span>
+              <button className="pviz-fork-button" onClick={() => void showFork(null)}>
+                Back to main
+              </button>
+            </div>
+          )}
+          {!forkIdea && shownView && (
+            <div className="pviz-fork-banner main" title="The architecture of the project, from .viz/architecture.yaml">
+              <span className="pviz-fork-label">Main</span>
+              <button
+                className="pviz-fork-title"
+                onClick={() => openInEditor(".viz/architecture.yaml")}
+                title="Open architecture.yaml in the editor"
+              >
+                Architecture
+              </button>
+              <span className="pviz-fork-meta">
+                {(() => {
+                  const n = shownView.architecture.components.length;
+                  const g = shownView.architecture.groups.length;
+                  return [`${n} ${n === 1 ? "component" : "components"}`, g && `${g} ${g === 1 ? "group" : "groups"}`]
+                    .filter(Boolean)
+                    .join(" · ");
+                })()}
+              </span>
+            </div>
+          )}
+          {/* View mode hides the toolbar: Edit takes its place (right of the banner). */}
           <button
             className="pviz-view-toggle pviz-edit-button"
             onClick={leaveViewMode}
-            title="Back to edit mode: move boxes, draw, change the idea"
+            title={forkIdea ? "Edit mode: move boxes, draw, change the idea" : "Edit mode: move boxes, draw sketches"}
             tabIndex={viewPhase === "view" ? 0 : -1}
             aria-hidden={viewPhase !== "view"}
           >
@@ -1199,7 +1219,7 @@ export default function App() {
       )}
 
       {/* Edit mode: the switch to view mode sits next to Excalidraw's toolbar. */}
-      {forkIdea &&
+      {canView &&
         !viewing &&
         toolbarSlot &&
         createPortal(
@@ -1207,7 +1227,7 @@ export default function App() {
             className="pviz-view-toggle"
             onClick={enterViewMode}
             disabled={viewPhase !== "edit"}
-            title="View mode: explore the idea without changing it"
+            title="View mode: explore without changing anything"
             aria-label="View mode"
           >
             <EyeIcon />

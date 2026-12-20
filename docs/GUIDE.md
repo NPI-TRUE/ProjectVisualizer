@@ -131,7 +131,7 @@ The typical flow:
    changeset files.
 
 **Proposals from the canvas**: draw boxes (with a text inside) and arrows with the Excalidraw
-tools, select them and click **Propose from drawing** (top right). Each box with text becomes a
+tools (click **Edit** first), select them and click **Propose from drawing** (top right). Each box with text becomes a
 new component (ellipses become `kind: dataset`), each arrow between two boxes, new or existing,
 becomes an edge (its text is the label), free text goes into the note. The proposal is saved as
 a *draft* with origin `canvas` and the drawing moves into it. Then tell the agent "implement the
@@ -158,13 +158,12 @@ could change: a space to think before deciding, separate from the proposals.
    to read it formatted).
 2. **Fork current architecture** copies the architecture into the idea. **Open on canvas**
    shows the fork instead of the real one (dashed orange frame, banner at the top), with your
-   changes marked like proposals: green new, orange modified, faded red removed. The eye
-   button next to the toolbar switches to view mode (pan and click boxes, nothing editable):
-   the toolbar folds away and the banner moves up next to **Edit**, which switches back.
-3. Change the fork by hand: click a box to edit it in the panel on the right (label, kind,
-   group, description, files, edges; remove or restore it), or draw boxes with a text and
-   arrows, select them and click **Add drawing to idea** (free text goes to the note). The
-   **Fork YAML** tab edits the whole fork as text. `.viz/architecture.yaml` is never touched.
+   changes marked like proposals: green new, orange modified, faded red removed. It opens in
+   view mode, with the banner next to **Edit**; in edit mode the banner moves under the toolbar.
+3. Click **Edit** and change the fork by hand: click a box to edit it in the panel on the right
+   (label, kind, group, description, files, edges; remove or restore it), or draw boxes with a
+   text and arrows, select them and click **Add drawing to idea** (free text goes to the note).
+   The **Fork YAML** tab edits the whole fork as text. `.viz/architecture.yaml` is never touched.
 4. When you like it, **Copy agent prompt** and paste it to your agent ("Implement the pviz idea
    idea-0003 …"). The agent calls `implement_idea`: pviz checks the working tree is clean,
    creates and switches to the branch `idea/<title>`, and creates a draft proposal with the
@@ -245,8 +244,12 @@ coming next.
 
 - **Diagram generated** from `architecture.yaml`, with automatic layout (ELK). It updates as
   soon as the file changes, even when the agent makes the change.
-- **Hand tool on start**: drag to pan, click a box (or a group header) to open it. Switch to the
-  selection tool (`V` or `1`) to move boxes and draw.
+- **View mode on start** (main and ideas, also when switching between them): drag to pan, click
+  a box (or a group header) to open it; nothing can be moved or drawn. At the top center a
+  banner says what is on the canvas (*Main*: components and groups, click *Architecture* to open
+  the YAML; or the idea), next to **Edit**, which unfolds the toolbar with the hand tool active:
+  switch to the selection tool (`V` or `1`) to move boxes and draw. The eye button right of the
+  toolbar goes back to view mode.
 - **Drag the boxes**: the position is saved in `layout.json` and kept. Edges touching a moved
   box are re-routed with right angles around the other boxes, avoiding the edges already drawn.
   *Menu → Reset automatic layout* to go back to the computed layout.
