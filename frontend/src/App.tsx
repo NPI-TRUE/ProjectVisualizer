@@ -51,8 +51,6 @@ const PERSIST_DELAY_MS = 500;
 /** How long a box glows after one of its files changed. */
 const GLOW_MS = 5000;
 const MAX_ACTIVITY = 300;
-/** Width of the open search box (`.pviz-search-box` in styles.css). */
-const SEARCH_BOX_WIDTH = 240;
 /** How long the box found with the search stays highlighted. */
 const FLASH_MS = 1500;
 /** Delay before the focus follows the pointer, so that crossing boxes doesn't flicker. */
@@ -138,9 +136,9 @@ export default function App() {
   const viewModeRef = useRef(false);
   viewModeRef.current = viewing;
   const rootRef = useRef<HTMLDivElement>(null);
-  // The search box is open, and the banner made room for it.
   const [searchOpen, setSearchOpen] = useState(false);
-  const [barLowered, setBarLowered] = useState(false);
+  // The open search box would reach the banner (measured, only while they share a row).
+  const [barOverlaps, setBarOverlaps] = useState(false);
   const forkBarRef = useRef<HTMLDivElement>(null);
   // Excalidraw's toolbar row, where the view-mode button goes (absent in view mode).
   const [toolbarSlot, setToolbarSlot] = useState<HTMLElement | null>(null);
@@ -931,22 +929,26 @@ export default function App() {
   // In view mode the banner shares the row of the search: when the open box would reach it, the
   // banner moves down a row until the search closes. (Phones held upright: already below.)
   const barUp = viewing && viewPhase === "view";
-  const barInSearchRow = barUp && (screen.mode !== "compact" || screen.short);
+  const compact = screen.mode === "compact";
+  const searchInBarRow = searchOpen && barUp && (!compact || screen.short);
+  const measureBar = searchInBarRow && !compact;
   useLayoutEffect(() => {
+    if (!measureBar) return;
     const check = () => {
       const bar = forkBarRef.current;
       const search = rootRef.current?.querySelector(".pviz-search");
-      if (!searchOpen || !barInSearchRow || !bar || !search) return setBarLowered(false);
-      // On phones the box takes the whole row.
-      if (screen.mode === "compact") return setBarLowered(true);
+      if (!bar || !search) return;
       // The box is still growing: use its final width. The bar is centered on the window.
-      const boxLeft = search.getBoundingClientRect().right - SEARCH_BOX_WIDTH;
-      setBarLowered(window.innerWidth / 2 + bar.offsetWidth / 2 + 8 > boxLeft);
+      const boxWidth = parseFloat(getComputedStyle(search).getPropertyValue("--pviz-search-width"));
+      const boxLeft = search.getBoundingClientRect().right - boxWidth;
+      setBarOverlaps(window.innerWidth / 2 + bar.offsetWidth / 2 + 8 > boxLeft);
     };
     check();
     window.addEventListener("resize", check);
     return () => window.removeEventListener("resize", check);
-  }, [searchOpen, barInSearchRow, screen.mode, forkId]);
+  }, [measureBar, screen.mode, forkId]);
+  // On phones the box takes the whole row.
+  const barLowered = searchInBarRow && (compact || barOverlaps);
 
   const errors = diagnostics.filter((d) => d.level === "error").length;
   const warnings = diagnostics.length - errors;
@@ -1281,7 +1283,7 @@ export default function App() {
       {project?.initialized && (
         <div
           ref={forkBarRef}
-          className={`pviz-fork-bar ${barUp ? "up" : ""} ${barLowered ? "lowered" : ""}`}
+          className={`pviz-fork-bar ${barUp ? "with-edit" : ""} ${barUp && !barLowered ? "up" : ""}`}
         >
           {forkIdea && (
             <div

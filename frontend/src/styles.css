@@ -1343,7 +1343,7 @@ body,
 }
 
 /* Banner of the idea (+ Edit in view mode), centered under the toolbar; in view mode the
-   toolbar folds away and the bar moves up in its place. */
+   toolbar folds away and the bar moves up in its place (unless the open search needs it). */
 .pviz-fork-bar {
   position: absolute;
   top: 72px;
@@ -1487,7 +1487,7 @@ body,
     padding 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
     opacity 200ms ease;
 }
-.pviz-fork-bar.up .pviz-edit-button {
+.pviz-fork-bar.with-edit .pviz-edit-button {
   max-width: 8rem;
   margin-left: 0;
   padding: 0 0.875rem 0 0.75rem;
@@ -1795,10 +1795,14 @@ body,
    where that space is missing, it is as wide as the chip and the open box covers part of the
    toolbar while searching. */
 .pviz-search {
+  /* Width of the open box (App.tsx reads it, in px, to keep the banner clear of the box), and
+     the width it grows from. */
+  --pviz-search-width: 240px;
+  --pviz-search-from: 116px;
   position: relative;
   display: flex;
   justify-content: flex-end;
-  width: 240px;
+  width: var(--pviz-search-width);
   height: 2.25rem;
   font-family: var(--pviz-ui-font);
 }
@@ -1815,7 +1819,7 @@ body,
   right: 0;
   z-index: 10;
   box-sizing: border-box;
-  width: 240px;
+  width: var(--pviz-search-width);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1831,19 +1835,19 @@ body,
    where the chip sits) and widens to its full size, decelerating. */
 @keyframes pviz-search-expand {
   from {
-    width: 116px;
+    width: var(--pviz-search-from);
   }
   to {
-    width: 240px;
+    width: var(--pviz-search-width);
   }
 }
 /* Closing plays the same movement backwards: the box shrinks back into the chip. */
 @keyframes pviz-search-collapse {
   from {
-    width: 240px;
+    width: var(--pviz-search-width);
   }
   to {
-    width: 116px;
+    width: var(--pviz-search-from);
   }
 }
 .pviz-search-box {
@@ -2498,10 +2502,6 @@ body,
 .pviz-compact.pviz-short .pviz-fork-banner {
   max-width: calc(100vw - 2 * 210px - 6rem);
 }
-/* The open search needs the banner's place: the banner goes down a row (App.tsx). */
-.pviz-root .pviz-fork-bar.up.lowered {
-  top: 72px;
-}
 /* The search's results go over the banner (on wide windows they are in Excalidraw's layer). */
 .pviz-root:has(.pviz-search-box) .pviz-fork-bar {
   z-index: 3;
@@ -2626,31 +2626,10 @@ body,
 }
 
 /* Search on phones: the box opens over the whole bar, the results below it. */
-@keyframes pviz-search-expand-full {
-  from {
-    width: 2.25rem;
-  }
-  to {
-    width: calc(100vw - 32px);
-  }
-}
-@keyframes pviz-search-collapse-full {
-  from {
-    width: calc(100vw - 32px);
-  }
-  to {
-    width: 2.25rem;
-  }
-}
 .pviz-compact .pviz-top-right .pviz-search {
+  --pviz-search-width: calc(100vw - 32px);
+  --pviz-search-from: 2.25rem;
   order: 10;
-}
-.pviz-compact .pviz-search-box {
-  width: calc(100vw - 32px);
-  animation-name: pviz-search-expand-full;
-}
-.pviz-compact .pviz-search-box.closing {
-  animation-name: pviz-search-collapse-full;
 }
 .pviz-compact .pviz-search-results,
 .pviz-medium .pviz-search-results {
