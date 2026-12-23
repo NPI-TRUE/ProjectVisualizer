@@ -83,6 +83,9 @@ registered; afterwards it reopens the same one. Each project folder has its own 
   and run `pviz sandbox` again: the project files stay, but Claude's history and the packages
   installed inside are lost.
 - Run the UI (`pviz`) on the host: the project folder is shared with the sandbox.
+- Commits made in the session carry your git name and email: `pviz sandbox` reads them on the
+  host, from the project folder, each time it opens the sandbox. A shell opened with `sbx exec`
+  does not get them.
 
 Kits are experimental in `sbx`: a new version may require a pviz update.
 

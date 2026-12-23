@@ -56,7 +56,7 @@ components:
   label: Docker sandbox
   kind: module
   group: backend
-  description: pviz sandbox (alias sx) — opens Claude Code in the project's Docker sandbox (sbx), one per project path. Writes the kit in ~/.config/sbx-kits/pviz that installs and registers pviz in new sandboxes; also written by pviz setup when sbx is installed.
+  description: pviz sandbox (alias sx) — opens Claude Code in the project's Docker sandbox (sbx), one per project path. Passes the host's git name and email, so commits made inside are by the user. Writes the kit in ~/.config/sbx-kits/pviz that installs and registers pviz in new sandboxes; also written by pviz setup when sbx is installed.
   files:
   - src/sandbox.rs
 - id: viz_files

@@ -1,0 +1,18 @@
+id: cs-0018
+title: 'Sandbox: commit with the host git identity'
+note: 'Commits made inside the sandbox appear as "agent". pviz sandbox will read user.name and user.email with git on the host, from the project folder, and pass them to every sbx run as GIT_AUTHOR_* and GIT_COMMITTER_* variables. It also works for sandboxes that already exist. If the host has no identity, nothing is passed. Files: src/sandbox.rs, docs/GUIDE.md.'
+origin: chat
+author: claude-code
+status: done
+created: 2026-12-23T10:15:46Z
+updated: 2026-12-23T10:16:46Z
+review:
+  decision: approve
+  at: 2026-12-23T10:16:00Z
+operations:
+- op: modify_component
+  id: sandbox
+  set:
+    description: pviz sandbox (alias sx) — opens Claude Code in the project's Docker sandbox (sbx), one per project path. Passes the host's git name and email, so commits made inside are by the user. Writes the kit in ~/.config/sbx-kits/pviz that installs and registers pviz in new sandboxes; also written by pviz setup when sbx is installed.
+baseline:
+  .viz/changesets/cs-0017.yaml: 593ff9d5f3cecfadd2fb454fe8a00a86e37bc801

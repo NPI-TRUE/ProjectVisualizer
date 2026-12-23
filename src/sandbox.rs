@@ -63,6 +63,10 @@ pub fn run(root: &Path) -> Result<()> {
     let name = sandbox_name(root);
     let mut cmd = Command::new("sbx");
     cmd.current_dir(root).args(["run", "--name", &name]);
+    // At every launch, not only at creation: it also covers sandboxes that already exist.
+    for var in git_identity(root) {
+        cmd.arg("-e").arg(var);
+    }
     if exists(&name)? {
         println!("Opening sandbox {name}");
     } else {
@@ -71,6 +75,27 @@ pub fn run(root: &Path) -> Result<()> {
         cmd.arg("--kit").arg(kit).arg("claude");
     }
     hand_over(cmd)
+}
+
+/// The user's git name and email as `KEY=VALUE` variables, so that commits made in the sandbox
+/// are theirs: the host's `~/.gitconfig` is not visible inside, and git would use `agent`.
+/// Read from the project folder, to respect an identity set only for that repo.
+fn git_identity(root: &Path) -> Vec<String> {
+    let mut vars = Vec::new();
+    for (key, suffix) in [("user.name", "NAME"), ("user.email", "EMAIL")] {
+        if let Some(value) = git_config(root, key) {
+            vars.push(format!("GIT_AUTHOR_{suffix}={value}"));
+            vars.push(format!("GIT_COMMITTER_{suffix}={value}"));
+        }
+    }
+    vars
+}
+
+/// A git setting as seen from `root`; `None` if it is missing or empty, or git is not installed.
+fn git_config(root: &Path, key: &str) -> Option<String> {
+    let out = Command::new("git").current_dir(root).args(["config", "--get", key]).output().ok()?;
+    let value = String::from_utf8(out.stdout).ok()?.trim().to_string();
+    (out.status.success() && !value.is_empty()).then_some(value)
 }
 
 fn exists(name: &str) -> Result<bool> {
@@ -127,5 +152,33 @@ mod tests {
         assert_ne!(sandbox_name(Path::new("/work/api")), sandbox_name(Path::new("/home/api")));
         assert!(sandbox_name(Path::new("/x/my app (v2)")).starts_with("claude-my-app--v2-"));
         assert!(sandbox_name(Path::new("/")).starts_with("claude-project-"));
+    }
+
+    #[test]
+    fn git_identity_comes_from_the_project() {
+        let dir = std::env::temp_dir().join(format!("pviz-sandbox-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let git = |args: &[&str]| {
+            assert!(Command::new("git").current_dir(&dir).args(args).status().unwrap().success());
+        };
+        git(&["init", "-q"]);
+        git(&["config", "user.name", "Ada Lovelace"]);
+        git(&["config", "user.email", "ada@example.com"]);
+        let vars = git_identity(&dir);
+        // Empty values must not reach git, which would refuse to commit.
+        git(&["config", "user.name", ""]);
+        let without_name = git_identity(&dir);
+        fs::remove_dir_all(&dir).unwrap();
+
+        assert_eq!(
+            vars,
+            [
+                "GIT_AUTHOR_NAME=Ada Lovelace",
+                "GIT_COMMITTER_NAME=Ada Lovelace",
+                "GIT_AUTHOR_EMAIL=ada@example.com",
+                "GIT_COMMITTER_EMAIL=ada@example.com",
+            ]
+        );
+        assert_eq!(without_name, ["GIT_AUTHOR_EMAIL=ada@example.com", "GIT_COMMITTER_EMAIL=ada@example.com"]);
     }
 }
