@@ -136,10 +136,13 @@ export function FileSearch({
   project,
   components,
   onPick,
+  onOpenChange,
 }: {
   project: Snapshot;
   components: Component[];
   onPick: (componentId: string, path?: string) => void;
+  /** The box appeared, or is gone (after its closing animation). */
+  onOpenChange?: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
   // While closing, the box stays mounted to play the collapse animation; it unmounts at its end.
@@ -193,7 +196,8 @@ export function FileSearch({
     else setClosing(true);
   };
   const onBoxAnimationEnd = (e: React.AnimationEvent) => {
-    if (closing && e.animationName === "pviz-search-collapse") {
+    // On phones the animation is `pviz-search-collapse-full`.
+    if (closing && e.animationName.startsWith("pviz-search-collapse")) {
       setOpen(false);
       setClosing(false);
     }
@@ -202,6 +206,12 @@ export function FileSearch({
   useEffect(() => {
     if (open) inputRef.current?.select();
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    onOpenChange?.(true);
+    return () => onOpenChange?.(false);
+  }, [open, onOpenChange]);
 
   // `/` opens the search (unless the user is typing somewhere else).
   useEffect(() => {

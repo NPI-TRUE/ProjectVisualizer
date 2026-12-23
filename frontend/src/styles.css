@@ -2498,6 +2498,14 @@ body,
 .pviz-compact.pviz-short .pviz-fork-banner {
   max-width: calc(100vw - 2 * 210px - 6rem);
 }
+/* The open search needs the banner's place: the banner goes down a row (App.tsx). */
+.pviz-root .pviz-fork-bar.up.lowered {
+  top: 72px;
+}
+/* The search's results go over the banner (on wide windows they are in Excalidraw's layer). */
+.pviz-root:has(.pviz-search-box) .pviz-fork-bar {
+  z-index: 3;
+}
 .pviz-compact .pviz-toast {
   top: 112px;
   max-width: calc(100vw - 32px);
