@@ -32,6 +32,7 @@ Or from the terminal:
 |---|---|
 | `pviz` | Opens the UI for the current repo in the browser |
 | `pviz init` | Initializes pviz in the repo (creates `.viz/`) |
+| `pviz sandbox` (or `pviz sx`) | Opens Claude Code in the project's Docker sandbox, with pviz already configured |
 | `pviz update` | Refreshes the agent instructions and schemas after upgrading pviz |
 | `pviz check` | Checks that the schema is consistent with the code |
 

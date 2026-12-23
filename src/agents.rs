@@ -276,11 +276,11 @@ pub fn sync(root: &Path, full: bool) -> Result<Vec<String>> {
 // global setup (`pviz setup`)
 // ---------------------------------------------------------------------------
 
-fn home() -> Option<std::path::PathBuf> {
+pub fn home() -> Option<std::path::PathBuf> {
     std::env::var_os("HOME").map(std::path::PathBuf::from)
 }
 
-fn in_path(bin: &str) -> bool {
+pub fn in_path(bin: &str) -> bool {
     std::env::var_os("PATH")
         .map(|paths| std::env::split_paths(&paths).any(|d| d.join(bin).is_file()))
         .unwrap_or(false)

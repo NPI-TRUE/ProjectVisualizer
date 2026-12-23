@@ -42,7 +42,8 @@ pviz                                   # starts the UI and opens the browser
 | `pviz` / `pviz serve` | Starts the UI for the current repo (port 4747 or the first free one). Options: `--port`, `--no-open`, `--root`, `--host` (see below) |
 | `pviz init` | Creates `.viz/` and configures the agents. Options: `--name`, `--agents claude-code,codex,antigravity`, `--approval always\|optional\|never`. Safe to re-run: it only updates pviz's own parts |
 | `pviz update` | After installing a new pviz version: refreshes what pviz generated in the repo (pviz section of `AGENTS.md` / `CLAUDE.md`, Claude Code hooks, `.viz/schemas/`) for the agents listed in `config.yaml`, and prints what changed |
-| `pviz setup` | Registers pviz with the agents at user level (`--agents` to choose them) |
+| `pviz setup` | Registers pviz with the agents at user level (`--agents` to choose them). If `sbx` is installed, also creates the sandbox kit (see below) |
+| `pviz sandbox` / `pviz sx` | Opens Claude Code in the project's Docker sandbox, creating it the first time. Option: `--root` (see below) |
 | `pviz mcp` | MCP server over stdio: the agent launches it, not you |
 | `pviz check` | Checks the schema's consistency (errors, broken links to files or symbols, orphan files, proposals left in progress). `--file PATH` checks a single file; `--hook` for the Claude Code hooks (`Stop`: whole project, `PostToolUse`: the edited file) |
 | `pviz schema [--out DIR]` | JSON Schemas of the `.viz/` files |
@@ -60,6 +61,30 @@ interfaces) or `pviz --host 192.168.1.10` (one address), then browse to
 `http://<this machine's address>:<port>`. The UI adapts to small screens. The API has **no
 authentication**: whoever reaches that address can read the repo's files, change `.viz/`,
 commit and open files in your editor, so use it only on networks you trust.
+
+## Docker Sandboxes
+
+With [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (`sbx`) on a Linux host, run this
+in a project, on the host:
+
+```sh
+pviz sandbox    # or: pviz sx
+```
+
+The first time it creates a sandbox with Claude Code, where pviz is already installed and
+registered; afterwards it reopens the same one. Each project folder has its own sandbox, named
+`claude-<folder>-<hash of the path>`.
+
+- pviz gets into the sandbox through a kit in `~/.config/sbx-kits/pviz`, written by `pviz setup`
+  and refreshed each time `pviz sandbox` creates a sandbox. It is generated: do not edit it.
+- Sandboxes created directly with `sbx run claude` do not contain pviz, unless you pass
+  `--kit ~/.config/sbx-kits/pviz`.
+- A sandbox keeps the pviz version it was created with. To upgrade it, delete it with `sbx rm`
+  and run `pviz sandbox` again: the project files stay, but Claude's history and the packages
+  installed inside are lost.
+- Run the UI (`pviz`) on the host: the project folder is shared with the sandbox.
+
+Kits are experimental in `sbx`: a new version may require a pviz update.
 
 ## The `.viz/` folder
 

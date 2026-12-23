@@ -5,6 +5,7 @@ mod mcp;
 mod model;
 mod project;
 mod runs;
+mod sandbox;
 mod server;
 mod symbols;
 
@@ -41,11 +42,19 @@ enum Cmd {
         root: Option<PathBuf>,
     },
     /// Register pviz with the installed agents (once per machine): afterwards just tell
-    /// the agent "initialize pviz" in any repo.
+    /// the agent "initialize pviz" in any repo. If Docker Sandboxes (`sbx`) is installed, it
+    /// also creates the kit used by `pviz sandbox`.
     Setup {
         /// Agents to configure (default: the ones found on this machine).
         #[arg(long, value_delimiter = ',')]
         agents: Vec<String>,
+    },
+    /// Open Claude Code in this project's Docker sandbox (`sbx`), with pviz already configured.
+    /// The sandbox is created the first time and reopened afterwards.
+    #[command(visible_alias = "sx")]
+    Sandbox {
+        #[arg(long)]
+        root: Option<PathBuf>,
     },
     /// MCP server over stdio, launched by the agent (Claude Code, Codex, Antigravity).
     Mcp {
@@ -222,7 +231,17 @@ async fn main() -> Result<()> {
             let explicit = root.is_some();
             mcp::run(resolve_root(root)?, explicit)
         }
+        Some(Cmd::Sandbox { root }) => sandbox::run(&resolve_root(root)?),
         Some(Cmd::Setup { agents: list }) => {
+            if sandbox::available() {
+                match sandbox::write_kit() {
+                    Ok(dir) => println!(
+                        "Docker Sandboxes: kit written to {} (open a project with `pviz sandbox`)",
+                        dir.display()
+                    ),
+                    Err(e) => println!("! Docker Sandboxes: kit not created: {e:#}"),
+                }
+            }
             let list = if list.is_empty() { agents::installed_agents() } else { list };
             if list.is_empty() {
                 println!("No agents found. Use --agents claude-code,codex,antigravity");
