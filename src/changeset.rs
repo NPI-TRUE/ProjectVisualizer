@@ -745,6 +745,9 @@ pub struct CommitFile {
     pub selected: bool,
     /// Already modified, with this same content, when the implementation started.
     pub before: bool,
+    /// Lines added and removed with respect to `HEAD` (both 0 for binary files).
+    pub added: u64,
+    pub removed: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -774,6 +777,7 @@ pub fn commit_plan(root: &Path, cs: &Changeset) -> Result<CommitPlan> {
     let viz_unversioned = git_raw(root, &["ls-files", "--", project::VIZ_DIR], None)
         .is_ok_and(|out| out.trim().is_empty());
     let in_viz = |p: &str| p.starts_with(&format!("{}/", project::VIZ_DIR));
+    let tracked = line_counts(root)?;
     let mut files: Vec<CommitFile> = dirty
         .into_iter()
         .map(|(code, path)| {
@@ -787,7 +791,12 @@ pub fn commit_plan(root: &Path, cs: &Changeset) -> Result<CommitPlan> {
             } else {
                 always.contains(&path) || !before
             };
-            CommitFile { path, code, selected, before }
+            let (added, removed) = match tracked.get(&path) {
+                Some(&counts) => counts,
+                None if code == "??" => (untracked_lines(&root.join(&path)), 0),
+                None => (0, 0),
+            };
+            CommitFile { path, code, selected, before, added, removed }
         })
         .collect();
     if viz_unversioned {
@@ -800,6 +809,42 @@ pub fn commit_plan(root: &Path, cs: &Changeset) -> Result<CommitPlan> {
         message.push_str(summary);
     }
     Ok(CommitPlan { message, files, no_baseline: cs.baseline.is_none(), viz_unversioned })
+}
+
+/// Lines added and removed in each tracked file with respect to `HEAD` (path → counts).
+fn line_counts(root: &Path) -> Result<BTreeMap<String, (u64, u64)>> {
+    // Before the first commit there is no `HEAD`: compare with the empty tree.
+    let base = match git_raw(root, &["rev-parse", "--verify", "--quiet", "HEAD"], None) {
+        Ok(_) => "HEAD".to_string(),
+        Err(_) => git_raw(root, &["hash-object", "-t", "tree", "--stdin"], Some(""))?.trim().to_string(),
+    };
+    let out = git_raw(root, &["diff", "--numstat", "-z", "--no-renames", "--relative", &base], None)?;
+    Ok(out
+        .split('\0')
+        .filter_map(|entry| {
+            let mut fields = entry.splitn(3, '\t');
+            // Binary files have `-` instead of the counts.
+            let added = fields.next()?.parse().unwrap_or(0);
+            let removed = fields.next()?.parse().unwrap_or(0);
+            Some((fields.next()?.to_string(), (added, removed)))
+        })
+        .collect())
+}
+
+/// Lines of an untracked file, counted as git would once added (0 for binary files).
+fn untracked_lines(path: &Path) -> u64 {
+    let Ok(meta) = fs::symlink_metadata(path) else { return 0 };
+    // Git stores a symlink as its target: one line.
+    if meta.is_symlink() {
+        return 1;
+    }
+    let Ok(bytes) = fs::read(path) else { return 0 };
+    // Git's heuristic: a NUL byte near the start means binary.
+    if bytes.iter().take(8000).any(|&b| b == 0) {
+        return 0;
+    }
+    let newlines = bytes.iter().filter(|&&b| b == b'\n').count() as u64;
+    newlines + u64::from(bytes.last().is_some_and(|&b| b != b'\n'))
 }
 
 /// First sentence (or first line) of a note: a concise commit message body.
@@ -841,4 +886,32 @@ pub fn commit(root: &Path, cs: &Changeset, message: &str, files: &[String]) -> R
         tracing::warn!("cannot record the commit of {}: {e:#}", cs.id);
     }
     Ok(sha)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_added_and_removed_lines() {
+        let dir = std::env::temp_dir().join(format!("pviz-numstat-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let git = |args: &[&str]| git_raw(&dir, args, None).unwrap();
+        git(&["init", "--quiet"]);
+        fs::write(dir.join("a.txt"), "one\ntwo\n").unwrap();
+        git(&["add", "a.txt"]);
+        // No commit yet: everything staged is added.
+        assert_eq!(line_counts(&dir).unwrap()["a.txt"], (2, 0));
+
+        git(&["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "-m", "a"]);
+        fs::write(dir.join("a.txt"), "one\n2\nthree\n").unwrap();
+        assert_eq!(line_counts(&dir).unwrap()["a.txt"], (2, 1));
+
+        fs::write(dir.join("new.txt"), "x\ny").unwrap();
+        fs::write(dir.join("bin"), b"\0\n\n").unwrap();
+        assert_eq!(untracked_lines(&dir.join("new.txt")), 2);
+        assert_eq!(untracked_lines(&dir.join("bin")), 0);
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }

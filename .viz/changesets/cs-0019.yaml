@@ -1,0 +1,22 @@
+id: cs-0019
+title: 'Commit dialog: total added and removed lines'
+note: 'The commit dialog will show the total lines added and removed (+N −M) by the selected files, updated as the selection changes. The commit plan will carry the counts per file, from git diff --numstat against HEAD; new untracked files count all their lines as added, binary files count none. No new files. Files: src/changeset.rs, frontend/src/api.ts, frontend/src/CommitDialog.tsx, frontend/src/styles.css, docs/GUIDE.md.'
+origin: chat
+author: claude-code
+status: done
+created: 2026-12-25T16:03:01Z
+updated: 2026-12-25T16:07:49Z
+review:
+  decision: approve
+  at: 2026-12-25T16:03:12Z
+operations:
+- op: modify_component
+  id: changeset
+  set:
+    description: Proposals (cs-NNNN.yaml) — storage, validation, diff overlay for the UI, merge into architecture.yaml. Git baseline (dirty files) at in_progress, commit state and commit of a completed proposal, added/removed line counts of the files to commit.
+- op: modify_component
+  id: proposals_panel
+  set:
+    description: List of changesets with approve / reject and a comment for the agent; Ready to commit section with a commit dialog (message, files to include, total added/removed lines of the selected files) and cards that can be hidden / shown again (localStorage); commit SHA in the history.
+baseline:
+  .viz/changesets/cs-0017.yaml: 593ff9d5f3cecfadd2fb454fe8a00a86e37bc801

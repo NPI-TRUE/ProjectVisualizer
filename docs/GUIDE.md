@@ -158,7 +158,9 @@ The typical flow:
    proposal and the first sentence of its note, editable) and the changed files: those changed during the implementation are
    selected; those that already had the same uncommitted changes when the proposal went *in
    progress* are not ("modified before this proposal"). In a repo that does not version `.viz/`,
-   the `.viz/` files are listed last and not selected. Only the selected files are committed
+   the `.viz/` files are listed last and not selected. Next to the file count, the dialog shows
+   the total lines added and removed (`+N −M`) by the selected files; new files count all their
+   lines as added, binary files count none. Only the selected files are committed
    (anything else you staged stays staged), nothing is pushed. Committing by hand works too: the
    proposal moves to the history, with the SHA of the commit, as soon as its file is committed. Cards you do not want
    to commit now can be hidden with **Hide**; "N hidden · Show" at the end of the section shows them

@@ -2039,6 +2039,19 @@ body,
 .pviz-commit-code.deleted {
   color: #e03131;
 }
+.pviz-commit-lines {
+  margin-left: 10px;
+  display: inline-flex;
+  gap: 6px;
+  font-family: "Cascadia", ui-monospace, monospace;
+  text-transform: none;
+}
+.pviz-commit-lines .added {
+  color: #2f9e44;
+}
+.pviz-commit-lines .removed {
+  color: #e03131;
+}
 .pviz-commit-before {
   flex: none;
   font-size: 0.7rem;

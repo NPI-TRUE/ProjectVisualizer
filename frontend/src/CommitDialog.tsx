@@ -64,6 +64,14 @@ export function CommitDialog({ cs, onClose, onCommitted }: Props) {
     }
   };
 
+  // Totals of the selected files.
+  const lines = { added: 0, removed: 0 };
+  for (const f of plan?.files ?? []) {
+    if (!selected.has(f.path)) continue;
+    lines.added += f.added;
+    lines.removed += f.removed;
+  }
+
   const canCommit = !!plan && !busy && selected.size > 0 && message.trim().length > 0;
 
   return (
@@ -87,6 +95,10 @@ export function CommitDialog({ cs, onClose, onCommitted }: Props) {
               </label>
               <h3>
                 Files ({selected.size} of {plan.files.length})
+                <span className="pviz-commit-lines" title="Lines added and removed in the selected files">
+                  <span className="added">+{lines.added}</span>
+                  <span className="removed">−{lines.removed}</span>
+                </span>
               </h3>
               {plan.files.length === 0 ? (
                 <p className="pviz-empty">No uncommitted changes.</p>

@@ -115,6 +115,9 @@ export interface CommitFile {
   selected: boolean;
   /** Already modified, with this same content, when the implementation started. */
   before: boolean;
+  /** Lines added and removed with respect to HEAD (both 0 for binary files). */
+  added: number;
+  removed: number;
 }
 
 export interface CommitPlan {
