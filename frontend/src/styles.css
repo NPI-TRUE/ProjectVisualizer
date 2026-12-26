@@ -903,6 +903,11 @@ body,
   min-width: 116px;
 }
 
+/* The toolbar is 44px tall, the buttons on its sides 36px: center it on their row. */
+.pviz-root:not(.pviz-compact) .excalidraw .App-toolbar-container {
+  margin-top: -4px;
+}
+
 /* Wide windows: Excalidraw's columns (1fr 2fr 1fr) grow with their content, so pviz's chips on
    the right would push the toolbar to the left. Equal side columns keep it centered, above the
    banner; when room is short the chips give way (below). */
@@ -1407,8 +1412,9 @@ body,
   gap: 8px;
   transition: top 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+/* 2px above the chips' row: the banner is 4px taller, so their centers match. */
 .pviz-fork-bar.up {
-  top: 16px;
+  top: 14px;
 }
 
 /* Same look as Excalidraw's islands (the toolbar above), but smaller. */
@@ -2554,7 +2560,7 @@ body,
   top: 72px;
 }
 .pviz-compact.pviz-short .pviz-fork-bar.up {
-  top: 16px;
+  top: 14px;
 }
 .pviz-compact.pviz-short .pviz-fork-banner {
   max-width: calc(100vw - 2 * 210px - 6rem);
