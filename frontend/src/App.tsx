@@ -966,7 +966,7 @@ export default function App() {
           onClick={openDraft}
           title="Turn the selected drawing (boxes with text, arrows) into a change proposal"
         >
-          Propose from drawing
+          <span className="pviz-ellipsis">Propose from drawing</span>
         </button>
       )}
       {sketchSelection > 0 && forkIdea && !forkLocked && !viewing && (
@@ -975,7 +975,7 @@ export default function App() {
           onClick={addDrawingToIdea}
           title="Boxes with text become components of the idea, arrows become edges, free text goes to the note"
         >
-          Add drawing to idea
+          <span className="pviz-ellipsis">Add drawing to idea</span>
         </button>
       )}
       {project.initialized && shownView && shownView.architecture.components.length > 0 && (
@@ -1006,15 +1006,15 @@ export default function App() {
           {project.branch && (
             <button
               className={`pviz-chip-button pviz-branch-chip ${branchIdea ? "idea" : ""}`}
-              title={branchIdea ? `Branch of the idea “${branchIdea.title}”` : "Current git branch"}
+              title={branchIdea ? `${project.branch}: branch of the idea “${branchIdea.title}”` : `Current git branch: ${project.branch}`}
               onClick={() => branchIdea && openIdeas(branchIdea.id)}
             >
-              ⎇ {project.branch}
+              <span className="pviz-ellipsis">⎇ {project.branch}</span>
             </button>
           )}
-          <div className="pviz-project-chip" title={project.root}>
+          <div className="pviz-project-chip" title={`${project.name}: ${project.root}`}>
             <span className={`pviz-dot ${connected ? "on" : "off"}`} />
-            {project.name}
+            <span className="pviz-ellipsis">{project.name}</span>
           </div>
         </>
       )}
